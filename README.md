@@ -1,0 +1,67 @@
+# cityinv-adapter-hub · 全国城投标讯网站适配器仓库
+
+一个仓库装下所有网站的抓取适配器。每个网站一个目录，各自带定时任务；进站和翻页的代码各写各的，其余环节全部共用 `common/` 里的同一套代码。
+
+## 目录结构
+
+```
+cityinv-adapter-hub/
+├── common/                  ← 公用代码（所有适配器共享，改一处全体生效）
+│   ├── browser_env.py         浏览器启动环境（无头优先、防检测、自动回退）
+│   ├── match_keywords.py      15 词关键词命中 + 日期窗口过滤
+│   ├── screen_rule_engine.py  规则初审引擎（R1–R4 二态分流：准入 / 剔除）
+│   ├── verify_sheet_rows.py   写表闸门（命中 0 就写 0 条，越权写入就地拦截）
+│   ├── smart_sheet_write.py   主表「抓取线索」唯一写表入口
+│   ├── cull_sheet_write.py    剔除表「AI剔除线索」写表入口
+│   └── record_builder_example.py  44 列字段映射样例
+├── adapters/                ← 各网站适配器（每站一个目录）
+│   └── _template/             标准模板：复制一份改两个文件即可接新站
+│       ├── fetch.py           ★ 各站专属：进站、翻页、字段提取
+│       └── run_pipeline.py    全链路 runner（复制时改 SITE_NAME 即可）
+└── .github/workflows/       ← 定时任务（每站一个文件，时间错峰）
+    ├── adapter-template.yml   workflow 模板
+    └── keepalive.yml          每日自动 commit，防止 60 天不活动被停用
+```
+
+## 判别标准：什么进 common，什么留在适配器
+
+一句话：**这段逻辑离开具体网站还能用吗？** 能用就进 `common/`，和网站长相相关的留在适配器目录。
+
+- 进站入口 URL、翻页方式、列表页/详情页字段提取 → 适配器专属
+- 关键词命中、规则初审、写表闸门、写表动作、浏览器启动环境、定时配置 → 公用
+
+## 接入一个新网站的完整步骤
+
+1. 复制 `adapters/_template/` 为 `adapters/<站名>/`
+2. 改 `fetch.py`：填 SITE_URL，把占位代码换成该站真实的翻页与提取逻辑
+3. 改 `run_pipeline.py`：改 SITE_NAME（两个文件的 SITE_NAME 要一致）
+4. 复制 `.github/workflows/adapter-template.yml` 为 `<站名>.yml`，改两处：
+   - `schedule.cron`：换成错峰时间（注意 GitHub 用 UTC，北京时间 = UTC + 8）
+   - `working-directory`：指向 `adapters/<站名>`
+5. 本地先 `--dry-run` 跑通，再推上GitHub
+
+## 必配的仓库 Secrets（Settings → Secrets and variables → Actions）
+
+| Secret 名 | 内容 |
+|---|---|
+| `WECOM_MAIN_DOCID` | 主表「抓取线索」所在智能表格 docid |
+| `WECOM_CULL_DOCID` | 剔除表「AI剔除线索」所在智能表格 docid |
+| `CHROME_PATH`（可选） | 本机跑时指定 Chrome for Testing 实体路径；云机器用预装 Chrome，可不填 |
+
+写表动作依赖 `wecom-cli`；云机器上的安装与授权方式接入时另行补充。
+
+## 定时任务的三条硬约束
+
+- **cron 时区是 UTC**：想在北京时间早上 7 点跑，cron 写 `0 23 * * *`（前一天 23 点 UTC）
+- **最少间隔 5 分钟**：各站错峰按小时或按天错开即可
+- **60 天不活动定时任务会被 GitHub 停用**（公开仓库同样适用）：`keepalive.yml` 每日自动 commit 一次保活，全仓库只需这一份
+
+## 运行环境
+
+- Python 3.11+，依赖见 `requirements.txt`（playwright + chromium）
+- GitHub 官方 ubuntu 机器预装 Google Chrome，`common/browser_env.py` 会自动找到
+
+## 数据安全约定
+
+- 本仓库是公开仓库，任何 docid、令牌、账号一律不进代码，只走 Secrets / 环境变量
+- 抓取结果（records/screened 等 JSON）不进仓库，已在 `.gitignore` 排除

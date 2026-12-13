@@ -1,0 +1,23 @@
+# 保活：GitHub 规定仓库 60 天无任何活动会停用定时任务（公开仓库同样适用）。
+# 本 workflow 每天自动做一次空提交刷新活跃时间，全仓库共用这一份。
+name: keepalive
+
+on:
+  schedule:
+    - cron: "0 3 * * 1"   # UTC 每周一 03:00 = 北京时间每周一 11:00
+  workflow_dispatch:
+
+jobs:
+  keepalive:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 每周空提交保活
+        run: |
+          git config user.name "keepalive-bot"
+          git config user.email "actions@github.com"
+          git commit --allow-empty -m "chore: keepalive $(date -u +%F)"
+          git push
