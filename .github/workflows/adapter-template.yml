@@ -1,10 +1,9 @@
 # 定时任务模板：复制为 <站名>.yml，改两处（cron 时间 + working-directory）。
 # 注意 cron 用 UTC 时区：北京时间早上 7 点 = 前一天 23:00 UTC。
+# 模板本身不定时：只有 workflow_dispatch 手动触发，避免对着示例站每天空跑。
 name: adapter-template
 
 on:
-  schedule:
-    - cron: "30 23 * * *"   # 北京时间每天 07:30 跑；各站错峰时改这个数字
   workflow_dispatch:         # 支持在网页上手动点一次跑
 
 jobs:
