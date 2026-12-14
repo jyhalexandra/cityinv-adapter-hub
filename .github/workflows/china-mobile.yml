@@ -20,6 +20,12 @@ jobs:
         with:
           python-version: "3.11"
 
+      - name: 缓存 Playwright 浏览器（命中缓存免下载 150MB）
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-chromium-${{ hashFiles('requirements.txt') }}
+
       - name: 安装依赖与 Chromium
         run: |
           pip install -r ../../requirements.txt
