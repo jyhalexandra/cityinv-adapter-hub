@@ -70,19 +70,22 @@ def main():
     hits = json.loads(proc.stdout)
     print(f"窗口内 {hits['eligible_record_count']} 条，15 词命中记录 {len(hits['eligible_records'])} 条参与初审")
 
-    # 第 3 步：规则初审（二态分流）。
-    # match_keywords 的完整输出已存 keyword_hits.json，其 eligible_records
-    # 才是窗口内有效记录；这里直接从命中结果里取，避免二次读原始列表。
+    # 第 3 步：规则初审（二态分流）。铁律：只把 15 词命中的记录送初审，
+    # 命中 0 就初审 0 条（窗口内未命中词的记录不进任何表）。
+    # 命中记录从 match_keywords 的 ledger 里按 record_indexes 取：
+    # hit_count 全 0 时 ledger 空集，screened.json 的 pass/cull 都是空数组。
     step(3, "规则初审")
-    eligible_path = out("eligible_records.json")
+    hit_indexes = sorted({i for kw in hits["ledger"] for i in kw["record_indexes"]})
+    hit_records = [hits["eligible_records"][i] for i in hit_indexes]
+    eligible_path = out("hit_records.json")
     with open(eligible_path, "w", encoding="utf-8") as f:
-        json.dump(hits["eligible_records"], f, ensure_ascii=False, indent=1)
+        json.dump(hit_records, f, ensure_ascii=False, indent=1)
     run_python(os.path.join(COMMON, "screen_rule_engine.py"),
                "--input", eligible_path,
                "--output", out("screened.json"))
     with open(out("screened.json"), encoding="utf-8") as f:
         screened = json.load(f)
-    print(f"准入 {screened['summary']['pass']} 条，剔除 {screened['summary']['cull']} 条")
+    print(f"15 词命中 {len(hit_records)} 条送初审：准入 {screened['summary']['pass']} 条，剔除 {screened['summary']['cull']} 条")
 
     # 第 4 步：写表（主表走 verify 闸门；剔除表直接写）
     if args.dry_run:

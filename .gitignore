@@ -12,3 +12,4 @@ profiles/
 __pycache__/
 *.pyc
 .venv/
+hit_records.json
