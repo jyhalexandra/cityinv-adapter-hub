@@ -65,9 +65,21 @@ cityinv-adapter-hub/
 |---|---|
 | `WECOM_MAIN_DOCID` | 主表「抓取线索」所在智能表格 docid |
 | `WECOM_CULL_DOCID` | 剔除表「AI剔除线索」所在智能表格 docid |
+| `WECOM_CREDENTIALS_B64` | 企微 wecom-cli 授权凭证包（base64 编码的 tar.gz，见下节） |
 | `CHROME_PATH`（可选） | 本机跑时指定 Chrome for Testing 实体路径；云机器用预装 Chrome，可不填 |
 
-写表动作依赖 `wecom-cli`；云机器上的安装与授权方式接入时另行补充。
+## wecom-cli 云机器授权方式
+
+写表用 `wecom-cli`（npm 包 `@wecom/cli`），授权凭证存在 `~/.config/wecom/`（加密文件 + 密钥）。
+凭证可跨机器使用（不绑定硬件），因此云机器的授权流程是：
+
+1. 在**已授权的机器**上打包：`cd ~ && tar czf - .config | base64 > wecom_credentials_b64.txt`
+2. 把文件内容整段粘贴到仓库 Secret `WECOM_CREDENTIALS_B64`（粘贴时去掉换行亦可，`base64 -d` 兼容）
+3. 各 workflow 的「安装企微写表工具并恢复授权」步骤会自动：装 CLI → 解包到 `~/.config/wecom/` → `wecom-cli auth show --status` 探活
+4. Secret 缺失时该步骤打印提示后跳过，抓取/命中/初审照常跑，只有写表步会失败——fast-fail，不静默丢数据
+
+授权过期时（`auth show --status` 返回 unauthorized），在任一机器重新 `wecom-cli auth init --noninteractive`
+扫码授权，然后重做第 1–2 步更新 Secret。
 
 ## 定时任务的三条硬约束
 

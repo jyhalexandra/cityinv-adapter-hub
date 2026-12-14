@@ -26,6 +26,19 @@ jobs:
           pip install -r ../../requirements.txt
           python -m playwright install chromium
 
+      - name: 安装企微写表工具并恢复授权
+        env:
+          WECOM_CREDENTIALS_B64: ${{ secrets.WECOM_CREDENTIALS_B64 }}
+        run: |
+          if [ -z "$WECOM_CREDENTIALS_B64" ]; then
+            echo "缺少 Secret WECOM_CREDENTIALS_B64，写表步会失败（抓取/命中/初审不受影响）"
+          else
+            npm install -g @wecom/cli
+            mkdir -p ~/.config
+            echo "$WECOM_CREDENTIALS_B64" | base64 -d | tar xzf - -C ~/
+            wecom-cli auth show --status
+          fi
+
       - name: 跑全链路（抓取 → 命中 → 初审 → 写表）
         env:
           WECOM_MAIN_DOCID: ${{ secrets.WECOM_MAIN_DOCID }}
