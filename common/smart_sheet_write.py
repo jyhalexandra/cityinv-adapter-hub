@@ -59,26 +59,24 @@ def main():
         return
 
     # ── 第三步：执行写表 ──
+    # wecom-cli 成功时 stdout 是包装过的提示信息，真响应经 -o 落文件最稳
+    resp_path = "/tmp/smart_write_resp.json"
     proc = subprocess.run(
         ["wecom-cli", "smartsheet", "records", "add",
          "--docid", args.docid,
          "--sheet-title", args.sheet_title,
-         "--records", payload],
-        capture_output=True, text=True,
+         "--records", payload,
+         "-o", resp_path],
+        capture_output=True, text=True, timeout=120,
     )
-    out = proc.stdout
-    err = proc.stderr
     if proc.returncode != 0:
-        print(f"写表失败：{err[:500]}", file=sys.stderr)
+        print(f"写表失败：{proc.stderr[:500]}", file=sys.stderr)
         sys.exit(1)
-    # 从输出 JSON 里提取 errcode 与 record_ids
-    start = out.find("{")
-    if start < 0:
-        print(f"写表返回无法解析：{out[:300]}", file=sys.stderr)
-        sys.exit(1)
-    resp = json.loads(out[start:])
+    with open(resp_path, encoding="utf-8") as f:
+        resp = json.load(f)
     if resp.get("errcode") != 0:
-        print(f"写表接口报错：{resp.get('errmsg')}", file=sys.stderr)
+        print(f"写表接口报错：{resp.get('errmsg') or resp.get('error', {}).get('message', '未知')}",
+              file=sys.stderr)
         sys.exit(1)
     ids = [r.get("record_id") for r in resp.get("records", [])]
     print(f"写表成功：{len(ids)} 行")

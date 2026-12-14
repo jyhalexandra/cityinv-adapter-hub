@@ -89,21 +89,19 @@ def main():
         print(json.dumps(records, ensure_ascii=False, indent=1)[:3000])
         return
 
+    # wecom-cli 的 --json 参数只收字符串本体（@文件路径会按字面 JSON 解析报 893001），
+    # 记录可能含引号等特殊字符，用参数文件方式经由 stdin 传入最稳。
     payload = json.dumps({"docid": args.docid, "sheet_title": args.sheet_title,
                           "records": records}, ensure_ascii=False)
-    sp = "/tmp/cull_write_payload.json"
-    with open(sp, "w", encoding="utf-8") as f:
-        f.write(payload)
-    proc = subprocess.run(["wecom-cli", "smartsheet", "records", "add", "--json", f"@{sp}"],
-                          capture_output=True, text=True, timeout=120)
-    out = proc.stdout + proc.stderr
-    start = out.find("{")
-    if start < 0:
-        print(f"写表返回无法解析：{out[:300]}", file=sys.stderr)
-        sys.exit(1)
-    resp = json.loads(out[start:])
+    proc = subprocess.run(
+        ["wecom-cli", "smartsheet", "records", "add",
+         "--json", payload, "-o", "/tmp/cull_write_resp.json"],
+        capture_output=True, text=True, timeout=120)
+    with open("/tmp/cull_write_resp.json", encoding="utf-8") as f:
+        resp = json.load(f)
     if resp.get("errcode") != 0:
-        print(f"写表接口报错：{resp.get('errmsg')}", file=sys.stderr)
+        print(f"写表接口报错：{resp.get('errmsg') or resp.get('error', {}).get('message', '未知')}",
+              file=sys.stderr)
         sys.exit(1)
     helper = resp.get("helper_msg") or ""
     print(f"写表成功：{len(records)} 条 →「{args.sheet_title}」")
