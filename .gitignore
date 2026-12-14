@@ -13,3 +13,5 @@ __pycache__/
 *.pyc
 .venv/
 hit_records.json
+unicom_diag.png
+pass_rows.json

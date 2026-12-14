@@ -1,0 +1,49 @@
+# 定时任务：中国联通采购与招标网（北京时间 07:50 = 前一天 23:50 UTC）
+# 该站瑞数防护只认「普通方式启动的有头 Chrome」：云机器无屏幕，
+# 用 xvfb-run 提供虚拟显示器；Chrome 由 runner 预装的 google-chrome-stable 提供
+# （不用 Playwright 自带 Chromium，因此本 workflow 不下载 150MB 浏览器）。
+name: china-unicom
+
+on:
+  schedule:
+    - cron: "50 23 * * *"
+  workflow_dispatch:         # 支持在网页上手动点一次跑
+
+jobs:
+  scrape:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: adapters/china_unicom
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: 安装依赖与 xvfb 虚拟显示器
+        run: |
+          pip install -r ../../requirements.txt
+          google-chrome --version
+          sudo apt-get update && sudo apt-get install -y xvfb
+
+      - name: 安装企微写表工具并恢复授权
+        env:
+          WECOM_CREDENTIALS_B64: ${{ secrets.WECOM_CREDENTIALS_B64 }}
+        run: |
+          if [ -z "$WECOM_CREDENTIALS_B64" ]; then
+            echo "缺少 Secret WECOM_CREDENTIALS_B64，写表步会失败（抓取/命中/初审不受影响）"
+          else
+            npm install -g @wecom/cli@1.2.1
+            mkdir -p ~/.config
+            echo "$WECOM_CREDENTIALS_B64" | base64 -d | tar xzf - -C ~/
+            wecom-cli auth show --status
+          fi
+
+      - name: 跑全链路（抓取 → 命中 → 初审 → 写表）
+        env:
+          WECOM_MAIN_DOCID: ${{ secrets.WECOM_MAIN_DOCID }}
+          WECOM_CULL_DOCID: ${{ secrets.WECOM_CULL_DOCID }}
+        run: xvfb-run -a --server-args="-screen 0 1440x900x24" python run_pipeline.py --date-from $(date +%F) --date-to $(date +%F)
