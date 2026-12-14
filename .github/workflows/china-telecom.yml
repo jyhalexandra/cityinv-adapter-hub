@@ -38,7 +38,7 @@ jobs:
           if [ -z "$WECOM_CREDENTIALS_B64" ]; then
             echo "缺少 Secret WECOM_CREDENTIALS_B64，写表步会失败（抓取/命中/初审不受影响）"
           else
-            npm install -g @wecom/cli
+            npm install -g @wecom/cli@1.2.1
             mkdir -p ~/.config
             echo "$WECOM_CREDENTIALS_B64" | base64 -d | tar xzf - -C ~/
             wecom-cli auth show --status
