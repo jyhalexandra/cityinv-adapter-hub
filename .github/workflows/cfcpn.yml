@@ -1,0 +1,33 @@
+# 定时任务：金采网（北京时间 07:30 = 前一天 23:30 UTC）
+# 金采网有接口频控（8 秒/请求 + 命中频控等 65 秒），整链路耗时明显比其他站长，超时放宽到 60 分钟。
+name: cfcpn
+
+on:
+  schedule:
+    - cron: "30 23 * * *"
+  workflow_dispatch:         # 支持在网页上手动点一次跑
+
+jobs:
+  scrape:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: adapters/cfcpn
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: 安装依赖与 Chromium
+        run: |
+          pip install -r ../../requirements.txt
+          python -m playwright install chromium
+
+      - name: 跑全链路（抓取 → 命中 → 初审 → 写表）
+        env:
+          WECOM_MAIN_DOCID: ${{ secrets.WECOM_MAIN_DOCID }}
+          WECOM_CULL_DOCID: ${{ secrets.WECOM_CULL_DOCID }}
+        run: python run_pipeline.py --date-from $(date +%F) --date-to $(date +%F)

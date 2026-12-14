@@ -13,7 +13,7 @@ import os
 import sys
 
 # 允许从仓库根的 common/ 导入公用模块
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
 from common.browser_env import open_with_fallback  # noqa: E402
 from playwright.sync_api import sync_playwright  # noqa: E402

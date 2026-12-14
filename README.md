@@ -15,13 +15,32 @@ cityinv-adapter-hub/
 │   ├── cull_sheet_write.py    剔除表「AI剔除线索」写表入口
 │   └── record_builder_example.py  44 列字段映射样例
 ├── adapters/                ← 各网站适配器（每站一个目录）
+│   ├── china_mobile/          中国移动采购与招标网（页内调接口，无头优先）
+│   ├── china_telecom/         中国电信阳光采招网（三类型栏目逐个翻页）
+│   ├── cfcpn/                 金采网（表单接口 + 频控退避：8s 间隔/命中等 65s）
+│   ├── cez/                   诚E招（服务端渲染列表页正则解析）
 │   └── _template/             标准模板：复制一份改两个文件即可接新站
 │       ├── fetch.py           ★ 各站专属：进站、翻页、字段提取
 │       └── run_pipeline.py    全链路 runner（复制时改 SITE_NAME 即可）
 └── .github/workflows/       ← 定时任务（每站一个文件，时间错峰）
+    ├── china-mobile.yml       北京时间每天 07:10
+    ├── china-telecom.yml      北京时间每天 07:20
+    ├── cfcpn.yml              北京时间每天 07:30（超时 60 分钟，频控链路耗时长）
+    ├── cez.yml                北京时间每天 07:40
     ├── adapter-template.yml   workflow 模板
     └── keepalive.yml          每日自动 commit，防止 60 天不活动被停用
 ```
+
+## 已接入站点
+
+| 站点 | 目录 | 抓取方式 | 定时（北京时间） | 状态 |
+|---|---|---|---|---|
+| 中国移动采购与招标网 | `adapters/china_mobile` | 页内 fetch 调 `/api-b2b/.../queryList` | 每天 07:10 | 2026-12-14 dry-run 通过 |
+| 中国电信阳光采招网 | `adapters/china_telecom` | 页内 fetch 调 `/portal/.../queryListNew`，e2no/xi9s/e3erht 三栏目 | 每天 07:20 | 2026-12-14 dry-run 通过 |
+| 金采网 | `adapters/cfcpn` | 页内 fetch 调 `/jcw/.../dataNoticeList`，四栏目，频控退避 | 每天 07:30 | 2026-12-14 dry-run 通过 |
+| 诚E招 | `adapters/cez` | 服务端渲染列表页，正则解析日期块+标题块 | 每天 07:40 | 2026-12-14 dry-run 通过 |
+
+已知边界：移动/电信的详情 URL 服务端不规则，记录里 `detail_url` 暂用列表页兜底，人工核对时按标题在站内检索。
 
 ## 判别标准：什么进 common，什么留在适配器
 

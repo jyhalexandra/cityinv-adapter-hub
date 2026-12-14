@@ -14,7 +14,7 @@ import subprocess
 import sys
 
 ADAPTER_DIR = os.path.dirname(os.path.abspath(__file__))
-REPO_ROOT = os.path.dirname(ADAPTER_DIR)
+REPO_ROOT = os.path.dirname(os.path.dirname(ADAPTER_DIR))
 COMMON = os.path.join(REPO_ROOT, "common")
 sys.path.insert(0, COMMON)
 sys.path.insert(0, ADAPTER_DIR)
