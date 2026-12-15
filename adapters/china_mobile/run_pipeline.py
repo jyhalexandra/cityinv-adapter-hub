@@ -68,7 +68,8 @@ def main():
     with open(out("keyword_hits.json"), "w", encoding="utf-8") as f:
         f.write(proc.stdout)
     hits = json.loads(proc.stdout)
-    print(f"窗口内 {hits['eligible_record_count']} 条，15 词命中记录 {len(hits['eligible_records'])} 条参与初审")
+    n_hit_records = len({i for kw in hits["ledger"] for i in kw["record_indexes"]})
+    print(f"窗口内 {hits['eligible_record_count']} 条，15 词命中记录 {n_hit_records} 条参与初审")
 
     # 第 3 步：规则初审（二态分流）。铁律：只把 15 词命中的记录送初审，
     # 命中 0 就初审 0 条（窗口内未命中词的记录不进任何表）。
