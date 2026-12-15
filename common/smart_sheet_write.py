@@ -59,8 +59,11 @@ def main():
         return
 
     # ── 第三步：执行写表 ──
-    # wecom-cli 成功时 stdout 是包装过的提示信息，真响应经 -o 落文件最稳
-    resp_path = "/tmp/smart_write_resp.json"
+    # wecom-cli 成功时 stdout 是包装过的提示信息，真响应经 -o 落文件最稳；
+    # -o 目标文件已存在时 CLI 直接报错（os error 17），所以每次用独立临时目录
+    resp_path = os.path.join(os.path.normpath(os.path.join(os.environ.get("TMPDIR", "/tmp"),
+                                                           os.urandom(8).hex())), "resp.json")
+    os.makedirs(os.path.dirname(resp_path), exist_ok=True)
     proc = subprocess.run(
         ["wecom-cli", "smartsheet", "records", "add",
          "--docid", args.docid,
@@ -70,7 +73,9 @@ def main():
         capture_output=True, text=True, timeout=120,
     )
     if proc.returncode != 0:
-        print(f"写表失败：{proc.stderr[:500]}", file=sys.stderr)
+        # wecom-cli 的错误 JSON 走 stdout，stderr 通常为空，两边都打出来才能定位
+        print(f"写表失败 stderr: {proc.stderr[:500]}", file=sys.stderr)
+        print(f"写表失败 stdout: {proc.stdout[:1500]}", file=sys.stderr)
         sys.exit(1)
     with open(resp_path, encoding="utf-8") as f:
         resp = json.load(f)

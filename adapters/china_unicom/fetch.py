@@ -139,13 +139,19 @@ def fetch(date_from: str, date_to: str) -> list:
             page.on("response", harvest)
             try:
                 page.goto(SITE_URL, wait_until="domcontentloaded", timeout=45000)
-                time.sleep(10)   # 瑞数挑战与首屏渲染需要的静默等待
+                # 瑞数挑战页先落白屏，几秒到几十秒后自动跳转真实首页；
+                # 轮询等「近三天」按钮出现（最长 90 秒），出现即认为挑战已过
                 near = page.locator("text=近三天")
+                waited = 0
+                while near.count() == 0 and waited < 90:
+                    time.sleep(5)
+                    waited += 5
                 if near.count() == 0:
                     diag = os.path.join(os.path.dirname(os.path.abspath(__file__)),
                                         "unicom_diag.png")
                     page.screenshot(path=diag)
-                    raise RuntimeError(f"瑞数拦截或页面改版：「近三天」按钮不存在，诊断截图 {diag}")
+                    raise RuntimeError(f"瑞数拦截或页面改版：「近三天」按钮 90 秒未出现，诊断截图 {diag}")
+                time.sleep(3)   # 首屏渲染收尾
                 near.first.click()
                 time.sleep(8)
                 stats["pages_fetched"] = 1

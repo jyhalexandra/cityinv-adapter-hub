@@ -93,11 +93,19 @@ def main():
     # 记录可能含引号等特殊字符，用参数文件方式经由 stdin 传入最稳。
     payload = json.dumps({"docid": args.docid, "sheet_title": args.sheet_title,
                           "records": records}, ensure_ascii=False)
+    # -o 目标文件已存在时 CLI 直接报错（os error 17），每次用独立临时文件
+    resp_path = os.path.join(os.environ.get("TMPDIR", "/tmp"),
+                             f"cull_resp_{os.urandom(8).hex()}.json")
     proc = subprocess.run(
         ["wecom-cli", "smartsheet", "records", "add",
-         "--json", payload, "-o", "/tmp/cull_write_resp.json"],
+         "--json", payload, "-o", resp_path],
         capture_output=True, text=True, timeout=120)
-    with open("/tmp/cull_write_resp.json", encoding="utf-8") as f:
+    if proc.returncode != 0:
+        # wecom-cli 的错误 JSON 走 stdout，stderr 通常为空，两边都打出来才能定位
+        print(f"写表失败 stderr: {proc.stderr[:500]}", file=sys.stderr)
+        print(f"写表失败 stdout: {proc.stdout[:1500]}", file=sys.stderr)
+        sys.exit(1)
+    with open(resp_path, encoding="utf-8") as f:
         resp = json.load(f)
     if resp.get("errcode") != 0:
         print(f"写表接口报错：{resp.get('errmsg') or resp.get('error', {}).get('message', '未知')}",
