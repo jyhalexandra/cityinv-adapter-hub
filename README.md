@@ -21,6 +21,8 @@ cityinv-adapter-hub/
 │   ├── cez/                   诚E招（服务端渲染列表页正则解析）
 │   ├── china_unicom/          中国联通采购与招标网（瑞数防护：普通 Chrome + CDP 挂载）
 │   ├── zjzc/                  浙江政府采购网（政采云政府版，页内 fetch 过阿里云 WAF）
+│   ├── szecp/                 华润守正采购交易平台（EdgeOne WAF：三档递进过挑战）
+│   ├── abc/                   中国农业银行·农银e采平台（Vue SPA，无 WAF 无头直过）
 │   └── _template/             标准模板：复制一份改两个文件即可接新站
 │       ├── fetch.py           ★ 各站专属：进站、翻页、字段提取
 │       └── run_pipeline.py    全链路 runner（复制时改 SITE_NAME 即可）
@@ -31,6 +33,8 @@ cityinv-adapter-hub/
     ├── cez.yml                北京时间每天 20:30
     ├── china-unicom.yml       北京时间每天 20:40（xvfb 虚拟显示器跑有头 Chrome）
     ├── zjzc.yml               北京时间每天 20:50
+    ├── szecp.yml              北京时间每天 21:00（xvfb 虚拟显示器，EdgeOne 挑战等待）
+    ├── abc.yml                北京时间每天 21:10
     ├── adapter-template.yml   workflow 模板
     └── keepalive.yml          每周自动 commit，防止 60 天不活动被停用
 ```
@@ -45,8 +49,10 @@ cityinv-adapter-hub/
 | 诚E招 | `adapters/cez` | 服务端渲染列表页，正则解析日期块+标题块 | 每天 20:30 | 2026-12-14 dry-run 通过 |
 | 中国联通采购与招标网 | `adapters/china_unicom` | 普通 Chrome + CDP 挂载，网络层被动监听 getAnnoList（瑞数只认非自动化启动的浏览器） | 每天 20:40 | 2026-12-15 云上 dispatch 绿勾（瑞数对 runner IP 放行） |
 | 浙江政府采购网 | `adapters/zjzc` | 政采云政府版（siteId=110），页内 fetch 调 `/portal/category` 过阿里云 WAF，五栏目，跨栏目按 record_key 去重 | 每天 20:50 | 2026-12-14 本机全链路真跑通过（344 条/命中 1 与复测一致） |
+| 华润守正采购交易平台 | `adapters/szecp` | 页内 fetch 调 `/rcms-external-rest/content/getSZExtData`，八栏目；EdgeOne WAF 挑战无头/移屏有头必拦，第三档可见窗口自动点复选框，Cookie 落档案后续直过 | 每天 21:00 | 2026-12-14 深夜可见窗口跑通 1567 条；xvfb 云端表现待实测 |
+| 中国农业银行·农银e采平台 | `adapters/abc` | Vue SPA 页内 fetch 调 `/gateway/puc/portalMessage/queryInviteMessageForEie`，毫秒时间戳服务端真过滤，只抓招标(资审)公告，详情 URL 直链可拼 | 每天 21:10 | 2026-12-14 窗口 25 条全直链，无 WAF 无头一次过 |
 
-已知边界：抓取窗口是「运行当天 0 点至运行时刻」，晚 8 点班次抓当天白天发布的公告，晚 8 点后发布的次日才见。移动/电信的详情 URL 服务端不规则，记录里 `detail_url` 暂用列表页兜底，人工核对时按标题在站内检索。联通站点自带「近三天」筛选，3 天前的公告站侧不返回；第 2 页起翻页可能遇验证码，代码检测到即如实停止（不绕过），已取得页数照常走链路。浙江政采排除采购意向/意见征询/更正/结果/合同/履约验收/监管公告七类栏目（用户圈选口径）；单栏目超 60 页标记截断。
+已知边界：抓取窗口是「运行当天 0 点至运行时刻」，晚 8 点班次抓当天白天发布的公告，晚 8 点后发布的次日才见。移动/电信的详情 URL 服务端不规则，记录里 `detail_url` 暂用列表页兜底，人工核对时按标题在站内检索。联通站点自带「近三天」筛选，3 天前的公告站侧不返回；第 2 页起翻页可能遇验证码，代码检测到即如实停止（不绕过），已取得页数照常走链路。浙江政采排除采购意向/意见征询/更正/结果/合同/履约验收/监管公告七类栏目（用户圈选口径）；单栏目超 60 页标记截断。华润守正 EdgeOne 挑战依赖可见窗口渲染，云端 xvfb 虚拟显示器的放行表现待首班实测；挑战 Cookie 持久化在浏览器档案里，一旦通过后续访问直接放行。农银e采只抓招标(资审)公告（messageType=3），变更/中标结果按口径不抓。
 
 ## 判别标准：什么进 common，什么留在适配器
 
