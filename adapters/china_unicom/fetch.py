@@ -26,7 +26,8 @@ from playwright.sync_api import sync_playwright  # noqa: E402
 
 SITE_NAME = "中国联通采购与招标网"
 SITE_URL = "https://www.chinaunicombidding.cn/bidInformation"
-CANDIDATE_PORTS = [9363, 9393, 9222]   # 从头到尾只用自己拉起的实例，不挂别人的
+CANDIDATE_PORTS = [9263, 9293, 9322]   # 从头到尾只用自己拉起的实例，不挂别人的；
+                                       # 刻意避开 9363/9393/9222（本机其他任务的常驻端口）
 PROFILE_DIR = "/tmp/unicom_chrome_profile"
 MAX_PAGES = 8                          # 「近三天」最多尝试翻到第 8 页
 PAGE_WAIT = 12                         # 单次翻页等 getAnnoList 响应的秒数
@@ -59,7 +60,12 @@ def cdp_alive(port):
 
 
 def port_free(port):
+    """裸 socket 探测端口占用；显式绕过代理环境变量（代理会把 127.0.0.1
+    的 connect_ex 变成「连代理成功」，误判所有端口被占）。"""
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+        if hasattr(s, "set_proxy"):
+            s.set_proxy(None)   # Windows 语义；mac/linux 无代理时是空操作
+        s.settimeout(2)
         return s.connect_ex(("127.0.0.1", port)) != 0
 
 
