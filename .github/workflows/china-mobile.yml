@@ -1,9 +1,9 @@
-# 定时任务：中国移动采购与招标网（北京时间 07:10 = 前一天 23:10 UTC）
+# 定时任务：中国移动采购与招标网（北京时间 20:00 = 当天 12:00 UTC）
 name: china-mobile
 
 on:
   schedule:
-    - cron: "10 23 * * *"
+    - cron: "0 12 * * *"
   workflow_dispatch:         # 支持在网页上手动点一次跑
 
 jobs:

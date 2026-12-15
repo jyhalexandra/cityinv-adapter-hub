@@ -1,9 +1,9 @@
-# 定时任务：中国电信阳光采招网（北京时间 07:20 = 前一天 23:20 UTC）
+# 定时任务：中国电信阳光采招网（北京时间 20:10 = 当天 12:10 UTC）
 name: china-telecom
 
 on:
   schedule:
-    - cron: "20 23 * * *"
+    - cron: "10 12 * * *"
   workflow_dispatch:         # 支持在网页上手动点一次跑
 
 jobs:

@@ -1,10 +1,10 @@
-# 定时任务：浙江政府采购网（北京时间 08:00 = 前一天 00:00 UTC）
+# 定时任务：浙江政府采购网（北京时间 20:50 = 当天 12:50 UTC）
 # 与四站同构：无头 Chrome 页内 fetch 调 /portal/category 可过阿里云 WAF。
 name: zjzc
 
 on:
   schedule:
-    - cron: "0 0 * * *"
+    - cron: "50 12 * * *"
   workflow_dispatch:         # 支持在网页上手动点一次跑
 
 jobs:

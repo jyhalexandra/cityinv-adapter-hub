@@ -1,4 +1,4 @@
-# 定时任务：中国联通采购与招标网（北京时间 07:50 = 前一天 23:50 UTC）
+# 定时任务：中国联通采购与招标网（北京时间 20:40 = 当天 12:40 UTC）
 # 该站瑞数防护只认「普通方式启动的有头 Chrome」：云机器无屏幕，
 # 用 xvfb-run 提供虚拟显示器；Chrome 由 runner 预装的 google-chrome-stable 提供
 # （不用 Playwright 自带 Chromium，因此本 workflow 不下载 150MB 浏览器）。
@@ -6,7 +6,7 @@ name: china-unicom
 
 on:
   schedule:
-    - cron: "50 23 * * *"
+    - cron: "40 12 * * *"
   workflow_dispatch:         # 支持在网页上手动点一次跑
 
 jobs:

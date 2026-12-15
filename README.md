@@ -25,28 +25,28 @@ cityinv-adapter-hub/
 │       ├── fetch.py           ★ 各站专属：进站、翻页、字段提取
 │       └── run_pipeline.py    全链路 runner（复制时改 SITE_NAME 即可）
 └── .github/workflows/       ← 定时任务（每站一个文件，时间错峰）
-    ├── china-mobile.yml       北京时间每天 07:10
-    ├── china-telecom.yml      北京时间每天 07:20
-    ├── cfcpn.yml              北京时间每天 07:30（超时 60 分钟，频控链路耗时长）
-    ├── cez.yml                北京时间每天 07:40
-    ├── china-unicom.yml       北京时间每天 07:50（xvfb 虚拟显示器跑有头 Chrome）
-    ├── zjzc.yml               北京时间每天 08:00
+    ├── china-mobile.yml       北京时间每天 20:00
+    ├── china-telecom.yml      北京时间每天 20:10
+    ├── cfcpn.yml              北京时间每天 20:20（超时 60 分钟，频控链路耗时长）
+    ├── cez.yml                北京时间每天 20:30
+    ├── china-unicom.yml       北京时间每天 20:40（xvfb 虚拟显示器跑有头 Chrome）
+    ├── zjzc.yml               北京时间每天 20:50
     ├── adapter-template.yml   workflow 模板
-    └── keepalive.yml          每日自动 commit，防止 60 天不活动被停用
+    └── keepalive.yml          每周自动 commit，防止 60 天不活动被停用
 ```
 
 ## 已接入站点
 
 | 站点 | 目录 | 抓取方式 | 定时（北京时间） | 状态 |
 |---|---|---|---|---|
-| 中国移动采购与招标网 | `adapters/china_mobile` | 页内 fetch 调 `/api-b2b/.../queryList` | 每天 07:10 | 2026-12-14 dry-run 通过 |
-| 中国电信阳光采招网 | `adapters/china_telecom` | 页内 fetch 调 `/portal/.../queryListNew`，e2no/xi9s/e3erht 三栏目 | 每天 07:20 | 2026-12-14 dry-run 通过 |
-| 金采网 | `adapters/cfcpn` | 页内 fetch 调 `/jcw/.../dataNoticeList`，四栏目，频控退避 | 每天 07:30 | 2026-12-14 dry-run 通过 |
-| 诚E招 | `adapters/cez` | 服务端渲染列表页，正则解析日期块+标题块 | 每天 07:40 | 2026-12-14 dry-run 通过 |
-| 中国联通采购与招标网 | `adapters/china_unicom` | 普通 Chrome + CDP 挂载，网络层被动监听 getAnnoList（瑞数只认非自动化启动的浏览器） | 每天 07:50 | 2026-12-14 本机全链路真跑通过 |
-| 浙江政府采购网 | `adapters/zjzc` | 政采云政府版（siteId=110），页内 fetch 调 `/portal/category` 过阿里云 WAF，五栏目，跨栏目按 record_key 去重 | 每天 08:00 | 2026-12-14 本机全链路真跑通过（344 条/命中 1 与复测一致） |
+| 中国移动采购与招标网 | `adapters/china_mobile` | 页内 fetch 调 `/api-b2b/.../queryList` | 每天 20:00 | 2026-12-14 云上端到端全绿 |
+| 中国电信阳光采招网 | `adapters/china_telecom` | 页内 fetch 调 `/portal/.../queryListNew`，e2no/xi9s/e3erht 三栏目 | 每天 20:10 | 2026-12-14 dry-run 通过 |
+| 金采网 | `adapters/cfcpn` | 页内 fetch 调 `/jcw/.../dataNoticeList`，四栏目，频控退避 | 每天 20:20 | 2026-12-14 dry-run 通过 |
+| 诚E招 | `adapters/cez` | 服务端渲染列表页，正则解析日期块+标题块 | 每天 20:30 | 2026-12-14 dry-run 通过 |
+| 中国联通采购与招标网 | `adapters/china_unicom` | 普通 Chrome + CDP 挂载，网络层被动监听 getAnnoList（瑞数只认非自动化启动的浏览器） | 每天 20:40 | 2026-12-15 云上 dispatch 绿勾（瑞数对 runner IP 放行） |
+| 浙江政府采购网 | `adapters/zjzc` | 政采云政府版（siteId=110），页内 fetch 调 `/portal/category` 过阿里云 WAF，五栏目，跨栏目按 record_key 去重 | 每天 20:50 | 2026-12-14 本机全链路真跑通过（344 条/命中 1 与复测一致） |
 
-已知边界：移动/电信的详情 URL 服务端不规则，记录里 `detail_url` 暂用列表页兜底，人工核对时按标题在站内检索。联通站点自带「近三天」筛选，3 天前的公告站侧不返回；第 2 页起翻页可能遇验证码，代码检测到即如实停止（不绕过），已取得页数照常走链路。浙江政采排除采购意向/意见征询/更正/结果/合同/履约验收/监管公告七类栏目（用户圈选口径）；单栏目超 60 页标记截断。
+已知边界：抓取窗口是「运行当天 0 点至运行时刻」，晚 8 点班次抓当天白天发布的公告，晚 8 点后发布的次日才见。移动/电信的详情 URL 服务端不规则，记录里 `detail_url` 暂用列表页兜底，人工核对时按标题在站内检索。联通站点自带「近三天」筛选，3 天前的公告站侧不返回；第 2 页起翻页可能遇验证码，代码检测到即如实停止（不绕过），已取得页数照常走链路。浙江政采排除采购意向/意见征询/更正/结果/合同/履约验收/监管公告七类栏目（用户圈选口径）；单栏目超 60 页标记截断。
 
 ## 判别标准：什么进 common，什么留在适配器
 
@@ -89,9 +89,10 @@ cityinv-adapter-hub/
 
 ## 定时任务的三条硬约束
 
-- **cron 时区是 UTC**：想在北京时间早上 7 点跑，cron 写 `0 23 * * *`（前一天 23 点 UTC）
+- **cron 时区是 UTC**：想在北京时间晚上 8 点跑，cron 写 `0 12 * * *`（当天 12 点 UTC）
 - **最少间隔 5 分钟**：各站错峰按小时或按天错开即可
-- **60 天不活动定时任务会被 GitHub 停用**（公开仓库同样适用）：`keepalive.yml` 每日自动 commit 一次保活，全仓库只需这一份
+- **GitHub 定时任务是尽力而为**：全平台共用一个队列，高峰期会推迟甚至偶尔跳过班次（跳过不补跑）。错峰到非整点、避开 UTC 0 点档可降低概率
+- **60 天不活动定时任务会被 GitHub 停用**（公开仓库同样适用）：`keepalive.yml` 每周自动 commit 一次保活，全仓库只需这一份
 
 ## 运行环境
 
