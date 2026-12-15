@@ -62,16 +62,25 @@ def main() -> None:
     args = parser.parse_args()
     records = load_records(args.input)
     eligible, date_unverified, outside_window = filter_by_date_window(records, args.date_from, args.date_to)
+    # 命中词按记录回填：让下游 builder 能写出「标题命中关键词：××」与业务线归属
+    keyword_by_index: dict[int, list[str]] = {}
     ledger = []
     for keyword in KEYWORDS:
         hits = [index for index, record in enumerate(eligible) if keyword.casefold() in searchable_text(record).casefold()]
         ledger.append({"keyword": keyword, "status": "已执行", "hit_count": len(hits), "record_indexes": hits})
+        for index in hits:
+            keyword_by_index.setdefault(index, []).append(keyword)
+    enriched = []
+    for index, record in enumerate(eligible):
+        item = dict(record)
+        item["matched_keywords"] = keyword_by_index.get(index, [])
+        enriched.append(item)
     print(json.dumps({
         "record_count": len(records), "eligible_record_count": len(eligible),
         "excluded_out_of_window": outside_window, "date_unverified": len(date_unverified),
         "raw_records": records,
         "date_unverified_records": date_unverified,
-        "eligible_records": eligible,
+        "eligible_records": enriched,
         "candidate_row_ids": [str(r.get("row_id") or r.get("id")) for r in eligible if r.get("row_id") or r.get("id")],
         "expected": len(KEYWORDS), "executed": len(KEYWORDS), "missing": 0,
         "completion_rate": 1.0, "matched_fields": ["title", "list_excerpt"], "ledger": ledger,
