@@ -15,9 +15,15 @@ for k in ("HTTP_PROXY", "HTTPS_PROXY", "http_proxy", "https_proxy", "ALL_PROXY",
     os.environ.pop(k, None)
 os.environ["NO_PROXY"] = "127.0.0.1,localhost"
 
-# 本机：环境变量 CHROME_PATH 指向 Chrome for Testing 实体路径
-# 云机器（GitHub ubuntu-latest）：预装 google-chrome，shutil.which 自动找到
-CHROME = os.environ.get("CHROME_PATH") or shutil.which("google-chrome") or shutil.which("chromium") or ""
+# 本机：环境变量 CHROME_PATH 指向 Chrome for Testing 实体路径；
+# 未设时兜底找本机 Playwright 缓存里的 Chrome for Testing（macOS 布局），
+# 再兜底云机器（GitHub ubuntu-latest）预装的 google-chrome。
+_CFT_LOCAL = os.path.expanduser(
+    "~/Library/Caches/ms-playwright/chromium-1234/chrome-mac-arm64/"
+    "Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing")
+CHROME = (os.environ.get("CHROME_PATH") or shutil.which("google-chrome")
+          or shutil.which("chromium")
+          or (_CFT_LOCAL if os.path.isfile(_CFT_LOCAL) else ""))
 
 INIT_HIDE_WEBDRIVER = "Object.defineProperty(navigator, 'webdriver', {get: () => undefined})"
 
