@@ -20,6 +20,7 @@ cityinv-adapter-hub/
 │   ├── cfcpn/                 金采网（表单接口 + 频控退避：8s 间隔/命中等 65s）
 │   ├── cez/                   诚E招（服务端渲染列表页正则解析）
 │   ├── china_unicom/          中国联通采购与招标网（瑞数防护：普通 Chrome + CDP 挂载）
+│   ├── zjzc/                  浙江政府采购网（政采云政府版，页内 fetch 过阿里云 WAF）
 │   └── _template/             标准模板：复制一份改两个文件即可接新站
 │       ├── fetch.py           ★ 各站专属：进站、翻页、字段提取
 │       └── run_pipeline.py    全链路 runner（复制时改 SITE_NAME 即可）
@@ -29,6 +30,7 @@ cityinv-adapter-hub/
     ├── cfcpn.yml              北京时间每天 07:30（超时 60 分钟，频控链路耗时长）
     ├── cez.yml                北京时间每天 07:40
     ├── china-unicom.yml       北京时间每天 07:50（xvfb 虚拟显示器跑有头 Chrome）
+    ├── zjzc.yml               北京时间每天 08:00
     ├── adapter-template.yml   workflow 模板
     └── keepalive.yml          每日自动 commit，防止 60 天不活动被停用
 ```
@@ -42,8 +44,9 @@ cityinv-adapter-hub/
 | 金采网 | `adapters/cfcpn` | 页内 fetch 调 `/jcw/.../dataNoticeList`，四栏目，频控退避 | 每天 07:30 | 2026-12-14 dry-run 通过 |
 | 诚E招 | `adapters/cez` | 服务端渲染列表页，正则解析日期块+标题块 | 每天 07:40 | 2026-12-14 dry-run 通过 |
 | 中国联通采购与招标网 | `adapters/china_unicom` | 普通 Chrome + CDP 挂载，网络层被动监听 getAnnoList（瑞数只认非自动化启动的浏览器） | 每天 07:50 | 2026-12-14 本机全链路真跑通过 |
+| 浙江政府采购网 | `adapters/zjzc` | 政采云政府版（siteId=110），页内 fetch 调 `/portal/category` 过阿里云 WAF，五栏目，跨栏目按 record_key 去重 | 每天 08:00 | 2026-12-14 本机全链路真跑通过（344 条/命中 1 与复测一致） |
 
-已知边界：移动/电信的详情 URL 服务端不规则，记录里 `detail_url` 暂用列表页兜底，人工核对时按标题在站内检索。联通站点自带「近三天」筛选，3 天前的公告站侧不返回；第 2 页起翻页可能遇验证码，代码检测到即如实停止（不绕过），已取得页数照常走链路。
+已知边界：移动/电信的详情 URL 服务端不规则，记录里 `detail_url` 暂用列表页兜底，人工核对时按标题在站内检索。联通站点自带「近三天」筛选，3 天前的公告站侧不返回；第 2 页起翻页可能遇验证码，代码检测到即如实停止（不绕过），已取得页数照常走链路。浙江政采排除采购意向/意见征询/更正/结果/合同/履约验收/监管公告七类栏目（用户圈选口径）；单栏目超 60 页标记截断。
 
 ## 判别标准：什么进 common，什么留在适配器
 
