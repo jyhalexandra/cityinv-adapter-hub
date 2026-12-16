@@ -87,10 +87,25 @@ def main():
         screened = json.load(f)
     print(f"15 词命中 {len(hit_records)} 条送初审：准入 {screened['summary']['pass']} 条，剔除 {screened['summary']['cull']} 条")
 
-    # 第 4 步：写表（主表走 verify 闸门；剔除表直接写）
+    # 第 3.5 步：剔除线索详情补全。命中 15 词却被剔除的记录逐条打开详情页提取
+    # 采购人/代理机构/预算/截止等正文字段，并对 R2/R3 做正文改判终判（引擎备注口径）。
+    # R1 结果公示类跳过；联通/移动/电信/守正按白名单口径整站跳过；单条失败降级不中止。
+    step(3.5, "剔除线索详情补全（R2/R3 正文改判 + 字段提取）")
+    run_python(os.path.join(COMMON, "enrich_cull_details.py"),
+               "--screened", out("screened.json"),
+               "--output", out("screened_enriched.json"),
+               "--site-name", args.source_name,
+               "--text-dir", out("detail_text"))
+    with open(out("screened_enriched.json"), encoding="utf-8") as f:
+        screened = json.load(f)
+    print(f"详情补全后：准入 {screened['summary']['pass']} 条，剔除 {screened['summary']['cull']} 条")
+
+    # 第 4 步：写表（主表走 verify 闸门；剔除表直接写）。
+    # 详情补全把 R2/R3 改判的记录并进了 screened_enriched.json 的 pass 数组，
+    # 这里的 screened 变量已是补全后的版本，主表剔除表两个出口都从它取数。
     if args.dry_run:
         step(4, "dry-run：不写企微表")
-        print(f"准入记录见 {out('screened.json')} 的 pass 数组；剔除记录见 cull 数组")
+        print(f"准入记录见 {out('screened_enriched.json')} 的 pass 数组；剔除记录见 cull 数组")
         return
 
     step(4, "写入企微智能表格")
@@ -111,7 +126,9 @@ def main():
         json.dump(submission, f, ensure_ascii=False, indent=1)
 
     passed = screened["pass"]
+    culled = screened["cull"]
     if passed:
+        # 改判准入的记录带 enrich_note（引擎 R2/R3 备注口径），普通准入无此键
         with open(out("pass_rows.json"), "w", encoding="utf-8") as f:
             json.dump(passed, f, ensure_ascii=False, indent=1)
         run_python(os.path.join(COMMON, "smart_sheet_write.py"),
@@ -121,10 +138,9 @@ def main():
                    "--sheet-title", "抓取线索",
                    "--record-builder", os.path.join(COMMON, "record_builder_example.py"))
 
-    culled = screened["cull"]
     if culled:
         run_python(os.path.join(COMMON, "cull_sheet_write.py"),
-                   "--screened", out("screened.json"),
+                   "--screened", out("screened_enriched.json"),
                    "--docid", cull_docid,
                    "--source-name", args.source_name)
 
