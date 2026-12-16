@@ -9,9 +9,6 @@ on:
   schedule:
     - cron: "30 13 * * *"
   workflow_dispatch:         # 支持在网页上手动点一次跑
-  push:                      # 临时测试触发器：验证完即撤（PAT 无 Actions 权限，用 push 事件代触发）
-    paths:
-      - ".github/workflows/sinochem.yml"
 
 jobs:
   scrape:
