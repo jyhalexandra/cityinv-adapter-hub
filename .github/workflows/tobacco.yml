@@ -36,6 +36,20 @@ jobs:
           pip install -r ../../requirements.txt
           python -m playwright install chromium
 
+      - name: 国内 DNS 预解析（中烟域名海外 DNS 无记录，须向国内公共 DNS 查询后写 hosts）
+        run: |
+          DOMAIN=cgjy.tobacco.com.cn
+          IP=$(dig +short @223.5.5.5 "$DOMAIN" A 2>/dev/null | grep -E '^[0-9]+\.' | head -1)
+          if [ -z "$IP" ]; then
+            IP=$(dig +short @119.29.29.29 "$DOMAIN" A 2>/dev/null | grep -E '^[0-9]+\.' | head -1)
+          fi
+          if [ -z "$IP" ]; then
+            echo "::warning::国内 DNS（223.5.5.5/119.29.29.29）均解析失败，链路预期不通"
+            exit 0
+          fi
+          echo "解析结果: $DOMAIN -> $IP（写入 /etc/hosts）"
+          sudo sh -c "echo '$IP $DOMAIN' >> /etc/hosts"
+
       - name: 安装企微写表工具并恢复授权
         env:
           WECOM_CREDENTIALS_B64: ${{ secrets.WECOM_CREDENTIALS_B64 }}
