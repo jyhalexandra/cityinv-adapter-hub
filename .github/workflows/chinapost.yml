@@ -9,6 +9,9 @@ on:
   schedule:
     - cron: "50 13 * * *"
   workflow_dispatch:         # 支持在网页上手动点一次跑
+  push:
+    paths:                   # 临时：云端链路测试代触发（PAT 无 dispatch 权限），验证完撤
+      - .github/workflows/chinapost.yml
 
 jobs:
   scrape:
