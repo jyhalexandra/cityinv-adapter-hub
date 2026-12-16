@@ -1,15 +1,15 @@
-# 定时任务：中烟电子采购平台（北京时间 21:30 = 当天 13:30 UTC）
-# 与 ggzy 同构：服务端渲染静态 HTML，无 WAF 无头直过；2s 间隔礼貌翻页，
-# 按最早日期截断翻页不空跑。21:30 档沿用 ccgp 撤班次（2026-12-16）空出的时段。
+# 定时任务已撤（2026-12-16）：中烟域名在海外 DNS 无记录（Cloudflare SERVFAIL），
+# 站点服务器（上海 101.230 段）只对境内 IP 服务——GitHub 美国云机器经国内公共 DNS
+# 预解析写 hosts 绕过第一层后，连接仍在 45 秒内超时，网络层无解。
+# 保留 workflow_dispatch 手动入口与适配器代码；正式抓取由本机链路承担。
+# 本机验证记录：12-15 单日窗 42 条全链路 dry-run 通过（详见 README）。
 name: tobacco
 
+# on:
+#   schedule:
+#     - cron: "30 13 * * *"
 on:
-  schedule:
-    - cron: "30 13 * * *"
-  workflow_dispatch:         # 支持在网页上手动点一次跑
-  push:                      # 临时测试触发器：验证完即撤（PAT 无 Actions 权限，用 push 事件代触发）
-    paths:
-      - ".github/workflows/tobacco.yml"
+  workflow_dispatch:         # 手动触发保留（云端连不通，触发仍会失败）
 
 jobs:
   scrape:
