@@ -1,0 +1,56 @@
+# 定时任务：中国人寿保险集中采购平台（北京时间 22:10 = 当天 14:10 UTC）
+# 与其他站同构：无头 Chrome 页内 fetch 调 queryContentPage（JSON，免登录）；
+# 15 词逐词搜标题（LIKE 口径），pageSize=100 倒序翻页本地窗口过滤；
+# 列表响应直接带详情正文 HTML（text 字段），剥标签作 list_excerpt 留痕。
+# 特殊端口 8067：GitHub runner 出站不拦高端口（已核实无防火墙限制）。
+# 云端可达性 2026-12-16 实测：域名海外 DNS 有记录（36.112.5.120），HTTPS 200。
+name: chinalife
+
+on:
+  schedule:
+    - cron: "10 14 * * *"
+  workflow_dispatch:         # 支持在网页上手动点一次跑
+
+jobs:
+  scrape:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: adapters/chinalife
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: 缓存 Playwright 浏览器（命中缓存免下载 150MB）
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-chromium-${{ hashFiles('requirements.txt') }}
+
+      - name: 安装依赖与 Chromium
+        run: |
+          pip install -r ../../requirements.txt
+          python -m playwright install chromium
+
+      - name: 安装企微写表工具并恢复授权
+        env:
+          WECOM_CREDENTIALS_B64: ${{ secrets.WECOM_CREDENTIALS_B64 }}
+        run: |
+          if [ -z "$WECOM_CREDENTIALS_B64" ]; then
+            echo "缺少 Secret WECOM_CREDENTIALS_B64，写表步会失败（抓取/命中/初审不受影响）"
+          else
+            npm install -g @wecom/cli@1.2.1
+            mkdir -p ~/.config
+            echo "$WECOM_CREDENTIALS_B64" | base64 -d | tar xzf - -C ~/
+            wecom-cli auth show --status
+          fi
+
+      - name: 跑全链路（抓取 → 命中 → 初审 → 写表）
+        env:
+          WECOM_MAIN_DOCID: ${{ secrets.WECOM_MAIN_DOCID }}
+          WECOM_CULL_DOCID: ${{ secrets.WECOM_CULL_DOCID }}
+        run: python run_pipeline.py --date-from $(date +%F) --date-to $(date +%F)

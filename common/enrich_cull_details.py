@@ -40,6 +40,8 @@ DETAIL_SITES = {
     "深圳阳光采购平台": "headless",
     "中国通用招标网": "headless",
     "中烟电子采购平台": "headless",
+    "中国邮政集团官网": "headless",
+    "中国人寿集中采购平台": "headless",
     "诚E招": "headless",
     "浙江政府采购网": "headless",
     "中国农业银行·农银e采平台": "headless",

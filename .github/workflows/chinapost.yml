@@ -1,0 +1,55 @@
+# 定时任务：中国邮政集团官网（北京时间 21:50 = 当天 13:50 UTC）
+# 与其他站同构：无头 Chrome 页内 fetch 调站方 lucene 搜索接口
+# （guanli.chinapost.com.cn，跨域但页面 JS 同款通路自动带 Cookie）；
+# 15 词逐词搜索型（同 ccgp），倒序翻页按 ctime 本地窗口过滤。
+# 云端可达性 2026-12-16 实测：主站与接口域名海外 DNS 均有记录（CDN 多节点）。
+name: chinapost
+
+on:
+  schedule:
+    - cron: "50 13 * * *"
+  workflow_dispatch:         # 支持在网页上手动点一次跑
+
+jobs:
+  scrape:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: adapters/chinapost
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: 缓存 Playwright 浏览器（命中缓存免下载 150MB）
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-chromium-${{ hashFiles('requirements.txt') }}
+
+      - name: 安装依赖与 Chromium
+        run: |
+          pip install -r ../../requirements.txt
+          python -m playwright install chromium
+
+      - name: 安装企微写表工具并恢复授权
+        env:
+          WECOM_CREDENTIALS_B64: ${{ secrets.WECOM_CREDENTIALS_B64 }}
+        run: |
+          if [ -z "$WECOM_CREDENTIALS_B64" ]; then
+            echo "缺少 Secret WECOM_CREDENTIALS_B64，写表步会失败（抓取/命中/初审不受影响）"
+          else
+            npm install -g @wecom/cli@1.2.1
+            mkdir -p ~/.config
+            echo "$WECOM_CREDENTIALS_B64" | base64 -d | tar xzf - -C ~/
+            wecom-cli auth show --status
+          fi
+
+      - name: 跑全链路（抓取 → 命中 → 初审 → 写表）
+        env:
+          WECOM_MAIN_DOCID: ${{ secrets.WECOM_MAIN_DOCID }}
+          WECOM_CULL_DOCID: ${{ secrets.WECOM_CULL_DOCID }}
+        run: python run_pipeline.py --date-from $(date +%F) --date-to $(date +%F)
