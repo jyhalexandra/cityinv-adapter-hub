@@ -1,0 +1,53 @@
+# 定时任务：云梦泽/中国石油采购与招标网（北京时间 22:20 = 当天 14:20 UTC）
+# 无反爬、无鉴权：requests 直连优先，浏览器仅兜底（页内 fetch 同源调用）；
+# 关键词搜索型：businessName 传词 + 毫秒时间窗服务端真过滤，默认五词。
+name: ymzec
+
+on:
+  schedule:
+    - cron: "20 14 * * *"
+  workflow_dispatch:         # 支持在网页上手动点一次跑
+
+jobs:
+  scrape:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: adapters/ymzec
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: 缓存 Playwright 浏览器（命中缓存免下载 150MB）
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-chromium-${{ hashFiles('requirements.txt') }}
+
+      - name: 安装依赖与 Chromium
+        run: |
+          pip install -r ../../requirements.txt
+          python -m playwright install chromium
+
+      - name: 安装企微写表工具并恢复授权
+        env:
+          WECOM_CREDENTIALS_B64: ${{ secrets.WECOM_CREDENTIALS_B64 }}
+        run: |
+          if [ -z "$WECOM_CREDENTIALS_B64" ]; then
+            echo "缺少 Secret WECOM_CREDENTIALS_B64，写表步会失败（抓取/命中/初审不受影响）"
+          else
+            npm install -g @wecom/cli@1.2.1
+            mkdir -p ~/.config
+            echo "$WECOM_CREDENTIALS_B64" | base64 -d | tar xzf - -C ~/
+            wecom-cli auth show --status
+          fi
+
+      - name: 跑全链路（抓取 → 命中 → 初审 → 写表）
+        env:
+          WECOM_MAIN_DOCID: ${{ secrets.WECOM_MAIN_DOCID }}
+          WECOM_CULL_DOCID: ${{ secrets.WECOM_CULL_DOCID }}
+        run: python run_pipeline.py --date-from $(date +%F) --date-to $(date +%F)
