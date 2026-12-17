@@ -46,6 +46,7 @@ DETAIL_SITES = {
     "浙江政府采购网": "headless",
     "中国农业银行·农银e采平台": "headless",
     "金采网": "headless",
+    "贵州省招标投标公共服务平台": "headless",   # 详情有公开 JSON 接口，无反爬，无头可达（12-17 实测）
 }
 
 INTERVAL = 3          # 同站两条详情间隔下限（通用站）
