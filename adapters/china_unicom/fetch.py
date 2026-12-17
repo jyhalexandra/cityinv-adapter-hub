@@ -1,13 +1,28 @@
 # -*- coding: utf-8 -*-
-# 中国联通采购与招标网（chinaunicombidding.cn）适配器
+# 中国联通采购与招标网（chinaunicombidding.cn）适配器 —— 逐词搜索型
 # 该站有瑞数防护：能识别 Playwright 启动的浏览器（无头/有头移屏 12-13 实测都过不去），
 # 对「普通方式启动的 Chrome + CDP 挂载」无感（12-13 借日常 Chrome 实测通过）。
 # 因此本适配器不用 common/browser_env：自己用 subprocess 直接拉起一个普通 Chrome
-# （零自动化注入，启动参数保持干净），再 connect_over_cdp 挂上去，网络层被动监听拿数据。
+# （零自动化注入，启动参数保持干净），再 connect_over_cdp 挂上去操作。
 # 云机器没有屏幕：workflow 用 xvfb-run 提供虚拟显示器，Chrome 照常有头运行。
-# 已知边界（如实）：
-#   1. 站点自带「近三天」筛选，窗口早于 3 天前的公告站点侧不返回，本适配器只做日窗；
-#   2. 第 2 页起翻页若遇验证码拦截，不绕过，如实停在已取得的页数并记入 stats。
+#
+# 站点侦察结论（2026-12-17 十四轮探针实测）：
+#   1. /bidInformation 页有搜索框（placeholder=请输入公告关键词），站方搜索接口为
+#      POST /api/v1/bizAnno/getAnnoList，请求体 {"pageNo":n,"pageSize":10,
+#      "modeNo":"BizAnnoVoMtable","annoName":"<词>"}，按公告标题搜索、覆盖全历史
+#      （搜「短信」返回 18 条，含 2023 年公告；搜「验证码」0 条）。
+#   2. 搜索结果按发布时间倒序、每页 10 条；响应 records 含 createDate/annoType/
+#      provinceName/bidCompany/projectNo/bidNo/tenderEndDate 等全字段。
+#   3. 被动监听该接口响应不可靠（六轮探针大量 0 捕获），本适配器改用页内
+#      evaluate 直接调接口：fetch 跑在页面 JS 环境里自动带 Cookie 与瑞数动态
+#      参数，无需监听、无需处理加密头（与邮政 lucene 通路同构，云端已验证的模式）。
+#   4. 【逐词搜索型特例】与 ccgp/邮政/人寿同构：站点列表页只有「近三天」筛选、
+#      无按日期列出全量的开放通路，旧列表抓取法在云端只能拿到第 1 页 10 条，
+#      大量命中公告从未进过窗口；改为 15 词逐词搜索后，窗口覆盖由
+#      createDate 本地过滤 + 倒序早停保证。fetch 返回仅列表层词命中记录、
+#      matched_keywords 内嵌；match_keywords 第二道门仍全量跑。
+#   5. 详情 URL 规则：https://www.chinaunicombidding.cn/#/noticeDetail?id=<id>。
+#      卡片 DOM 无发布日期、标题无 href（round14 实证），全字段只能取自接口响应。
 import argparse
 import json
 import os
@@ -21,16 +36,19 @@ from datetime import date, datetime
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
-from common.date_utils import parse_date, in_window  # noqa: E402
+from common.date_utils import parse_date  # noqa: E402
+from common.match_keywords import KEYWORDS  # noqa: E402
 from playwright.sync_api import sync_playwright  # noqa: E402
 
 SITE_NAME = "中国联通采购与招标网"
 SITE_URL = "https://www.chinaunicombidding.cn/bidInformation"
+API_URL = "https://www.chinaunicombidding.cn/api/v1/bizAnno/getAnnoList"
 CANDIDATE_PORTS = [9263, 9293, 9322]   # 从头到尾只用自己拉起的实例，不挂别人的；
                                        # 刻意避开 9363/9393/9222（本机其他任务的常驻端口）
 PROFILE_DIR = "/tmp/unicom_chrome_profile"
-MAX_PAGES = 8                          # 「近三天」最多尝试翻到第 8 页
-PAGE_WAIT = 12                         # 单次翻页等 getAnnoList 响应的秒数
+MAX_PAGES = 10                         # 单关键词翻页上限（每页 10 条；倒序早停日常 1-2 页收工）
+PAGE_SLEEP = 1.5                       # 页间间隔秒
+KEYWORD_SLEEP = 2                      # 词间间隔秒（瑞数站保持低频）
 MAC_CFT = ("/Users/jinyinhua/Library/Caches/ms-playwright/chromium-1234/"
            "chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/"
            "Google Chrome for Testing")
@@ -103,32 +121,41 @@ def launch_chrome():
     raise RuntimeError("Chrome 启动失败：三个候选端口都无法拉起调试实例")
 
 
+# 页内 fetch 调站方搜索接口（与页面 JS 同款通路，自动带 Cookie 与瑞数动态参数）
+SEARCH_JS = """async (b) => {
+    const r = await fetch('https://www.chinaunicombidding.cn/api/v1/bizAnno/getAnnoList', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: b, credentials: 'include'
+    });
+    const t = await r.text();
+    try {
+        const j = JSON.parse(t);
+        const d = (j && j.data) || {};
+        return {total: (d.total === undefined ? null : d.total),
+                pages: (d.pages === undefined ? null : d.pages),
+                current: (d.current === undefined ? null : d.current),
+                list: d.records || [], raw: null};
+    } catch(e) { return {total: null, pages: null, current: null, list: [], raw: String(t).slice(0, 200)}; }
+}"""
+
+
+def matched_in(title):
+    """标题里的 15 词命中（与 common/match_keywords.py 同口径：casefold）。
+    联通站方搜索按公告标题匹配，返回记录标题必含至少一个搜索词；
+    本函数是第二道核对，口径一致不会误杀。"""
+    text = (title or "").casefold()
+    return [k for k in KEYWORDS if k.casefold() in text]
+
+
 def fetch(date_from: str, date_to: str) -> list:
-    """抓取 [date_from, date_to] 窗口内的公告列表（站点侧固定返回近三天，窗口再本地过滤）。"""
+    """抓取 [date_from, date_to] 窗口内的公告（15 词逐词搜），
+    返回已去重且列表层 15 词命中的 records 数组（逐词搜索型特例，同 ccgp/邮政）。"""
     df = date.fromisoformat(date_from)
     dt = date.fromisoformat(date_to)
     fetch_time = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-
-    all_rows = {}
-    pages_seen = {}
-    stats = {"pages_fetched": 0, "captcha_seen": False}
-
-    def harvest(resp):
-        """网络层被动监听：只收 getAnnoList 的响应，不注入任何脚本。"""
-        if "getAnnoList" not in resp.url:
-            return
-        try:
-            body = resp.json()
-        except Exception:
-            return
-        if not (isinstance(body, dict) and isinstance(body.get("data"), dict)):
-            return
-        d = body["data"]
-        pages_seen[d.get("current")] = pages_seen.get(d.get("current"), 0) + 1
-        for r in d.get("records", []):
-            rid = r.get("id")
-            if rid and rid not in all_rows:
-                all_rows[rid] = r
+    raw_records = []
+    stats = {"keywords": [], "api_raw_fail": 0}
 
     proc, cdp_url = launch_chrome()
     try:
@@ -136,60 +163,89 @@ def fetch(date_from: str, date_to: str) -> list:
             browser = p.chromium.connect_over_cdp(cdp_url)
             ctx = browser.contexts[0]
             page = ctx.pages[0] if ctx.pages else ctx.new_page()
-            page.on("response", harvest)
             try:
                 page.goto(SITE_URL, wait_until="domcontentloaded", timeout=45000)
                 # 瑞数挑战页先落白屏，几秒到几十秒后自动跳转真实首页；
-                # 轮询等「近三天」按钮出现（最长 90 秒），出现即认为挑战已过
-                near = page.locator("text=近三天")
+                # 轮询等搜索框出现（最长 120 秒），出现即认为挑战已过
+                box = page.locator("input[placeholder='请输入公告关键词']")
                 waited = 0
-                while near.count() == 0 and waited < 90:
+                while box.count() == 0 and waited < 120:
                     time.sleep(5)
                     waited += 5
-                if near.count() == 0:
+                if box.count() == 0:
                     diag = os.path.join(os.path.dirname(os.path.abspath(__file__)),
                                         "unicom_diag.png")
                     page.screenshot(path=diag)
-                    raise RuntimeError(f"瑞数拦截或页面改版：「近三天」按钮 90 秒未出现，诊断截图 {diag}")
+                    raise RuntimeError(f"瑞数拦截或页面改版：搜索框 120 秒未出现，诊断截图 {diag}")
                 time.sleep(3)   # 首屏渲染收尾
-                near.first.click()
-                time.sleep(8)
-                stats["pages_fetched"] = 1
-                print(f"  联通 近三天第1页 累计 {len(all_rows)} 条", flush=True)
+                print(f"  联通 页面就绪，15 词逐词搜索开始", flush=True)
 
-                # 第 2 页起翻页：滚动分页器入视口再点；连续 2 页无响应就如实停止（不绕验证码）
-                fail_streak = 0
-                for pg in range(2, MAX_PAGES + 1):
-                    if "vaptcha" in page.content().lower():
-                        stats["captcha_seen"] = True
-                        print("  联通 检测到验证码拦截，停止翻页（不绕过，已取得数据照常走链路）", flush=True)
-                        break
-                    before = len(all_rows)
-                    ok = False
-                    for attempt in range(2):
-                        try:
-                            with page.expect_response(
-                                    lambda r: "getAnnoList" in r.url, timeout=PAGE_WAIT * 1000):
-                                page.locator(".ant-pagination").first.scroll_into_view_if_needed()
-                                item = page.locator(f".ant-pagination-item[title='{pg}']")
-                                target = item if item.count() else page.locator(".ant-pagination-next")
-                                target.first.click()
-                            time.sleep(1)
-                            if len(all_rows) > before:
-                                ok = True
+                for kw in KEYWORDS:
+                    kw_in_window = 0
+                    pages_stat = []
+                    for page_index in range(1, MAX_PAGES + 1):
+                        body = json.dumps({"pageNo": page_index, "pageSize": 10,
+                                           "modeNo": "BizAnnoVoMtable", "annoName": kw},
+                                          ensure_ascii=False)
+                        res = None
+                        for attempt in range(2):   # 偶发抖动重试一次，仍失败就地崩溃
+                            res = page.evaluate(SEARCH_JS, body)
+                            if res.get("total") is not None:
                                 break
-                        except Exception:
-                            time.sleep(2)
-                    if ok:
-                        fail_streak = 0
-                        stats["pages_fetched"] = pg
-                        print(f"  联通 近三天第{pg}页 累计 {len(all_rows)} 条", flush=True)
-                    else:
-                        fail_streak += 1
-                        print(f"  联通 第{pg}页 无响应（连续失败 {fail_streak} 次）", flush=True)
-                        if fail_streak >= 2:
-                            print("  联通 连续两页无响应，停止翻页，如实按已取得页数继续", flush=True)
+                            time.sleep(3)
+                        if res.get("total") is None:
+                            stats["api_raw_fail"] += 1
+                            raise RuntimeError(
+                                f"联通搜索接口异常（词「{kw}」第{page_index}页）："
+                                f"响应非预期结构 raw={(res.get('raw') or '')[:150]}")
+                        rows = res.get("list") or []
+                        if not rows:
+                            pages_stat.append({"page": page_index, "rows": 0,
+                                               "total": res.get("total")})
                             break
+                        oldest = None
+                        for t in rows:
+                            pub = parse_date(t.get("createDate"))
+                            if pub and (oldest is None or pub < oldest):
+                                oldest = pub
+                            if pub is None or not (df <= pub <= dt):
+                                continue   # 搜索覆盖全历史，窗口外如实丢弃
+                            rid = str(t.get("id") or "")
+                            if not rid:
+                                continue
+                            raw_records.append({
+                                "title": (t.get("annoName") or "").strip(),
+                                "publish_date": pub.isoformat(),
+                                "detail_url": f"https://www.chinaunicombidding.cn/#/noticeDetail?id={rid}",
+                                "record_key": rid,
+                                "doc_type": (t.get("annoType") or "").strip(),
+                                "region": (t.get("provinceName") or "").strip(),
+                                "company": (t.get("bidCompany") or "").strip(),
+                                "project_no": (t.get("projectNo") or "").strip() if t.get("projectNo") else "",
+                                "bid_no": (t.get("bidNo") or "").strip() if t.get("bidNo") else "",
+                                "deadline": (t.get("tenderEndDate") or "").strip() if t.get("tenderEndDate") else "",
+                                "source_site": SITE_NAME,
+                                "search_keyword": kw,
+                                "fetch_time": fetch_time,
+                            })
+                            kw_in_window += 1
+                        pages_stat.append({"page": page_index, "rows": len(rows),
+                                           "total": res.get("total"),
+                                           "oldest": oldest.isoformat() if oldest else None,
+                                           "in_window_cum": kw_in_window})
+                        print(f"  联通 「{kw}」第{page_index}页 {len(rows)} 条 "
+                              f"总数{res.get('total')} 入窗累计{kw_in_window}", flush=True)
+                        # 排序实证并非严格按 createDate 分段（「短信」第1页混有 2023
+                        # 与 2026 记录），不能用「本页最早早于窗口」早停；
+                        # 改用「本页零入窗才停」，多翻一页换不漏抓
+                        if kw_in_window == 0:
+                            print(f"  联通 「{kw}」第{page_index}页 0 条入窗，停止翻页"
+                                  f"（本页最早 {oldest}）", flush=True)
+                            break
+                        time.sleep(PAGE_SLEEP)
+                    stats["keywords"].append({"kw": kw, "pages": pages_stat,
+                                              "in_window": kw_in_window})
+                    time.sleep(KEYWORD_SLEEP)
             finally:
                 try:
                     page.close()
@@ -204,32 +260,23 @@ def fetch(date_from: str, date_to: str) -> list:
             except Exception:
                 proc.kill()
 
-    if not all_rows:
-        raise RuntimeError("联通进站失败：一条公告都没拿到（瑞数拦截？），按铁律中止链路")
-
+    # 按 record_key（公告 id）去重：同一公告会被多个关键词搜出，
+    # 命中词按记录回填（标题层匹配，与 match_keywords 同口径）
+    merged = {}
+    for r in raw_records:
+        if r["record_key"] not in merged:
+            merged[r["record_key"]] = r
     records = []
-    for r in all_rows.values():
-        d = parse_date(r.get("createDate"))
-        if not in_window(d, df, dt):
-            continue
-        rid = str(r.get("id") or "")
-        records.append({
-            "title": (r.get("annoName") or "").strip(),
-            "publish_date": d.isoformat(),
-            "detail_url": f"https://www.chinaunicombidding.cn/#/noticeDetail?id={rid}",
-            "record_key": rid,
-            "doc_type": (r.get("annoType") or "").strip(),
-            "region": (r.get("provinceName") or "").strip(),
-            "company": (r.get("bidCompany") or "").strip(),
-            "project_no": (r.get("projectNo") or "").strip(),
-            "bid_no": (r.get("bidNo") or "").strip(),
-            "deadline": (r.get("tenderEndDate") or "").strip(),
-            "source_site": SITE_NAME,
-            "fetch_time": fetch_time,
-        })
-    print(f"  联通 stats：去重 {len(all_rows)} 条 / 窗口 {len(records)} 条 / "
-          f"页数 {stats['pages_fetched']} / 验证码拦截 {stats['captcha_seen']} / "
-          f"pages_seen {pages_seen}", flush=True)
+    for r in merged.values():
+        hits = matched_in(r["title"])
+        if not hits:
+            continue   # 站方接口理论上按标题搜；此分支若出现说明搜索行为改变，如实丢弃
+        r["matched_keywords"] = hits
+        records.append(r)
+
+    kw_fail = [s["kw"] for s in stats["keywords"] if s["in_window"] == 0]
+    print(f"  联通 stats：词命中去重 {len(records)} 条 / 0命中词 {len(kw_fail)} 个 "
+          f"{kw_fail} / 接口异常 {stats['api_raw_fail']} 次", flush=True)
     return records
 
 
