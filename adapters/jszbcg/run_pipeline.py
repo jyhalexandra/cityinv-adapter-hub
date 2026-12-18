@@ -7,6 +7,7 @@
 # 必需环境变量（GitHub 仓库 Secrets 里配）：
 #   WECOM_MAIN_DOCID   主表「抓取线索」所在智能表格 docid
 #   WECOM_CULL_DOCID   剔除表「AI剔除线索」所在智能表格 docid
+#   WECOM_NOTIFY_DOCID 通知表「变更｜终止公告」所在智能表格 docid（缺省则跳过通知写表）
 import argparse
 import json
 import os
@@ -142,6 +143,16 @@ def main():
         run_python(os.path.join(COMMON, "cull_sheet_write.py"),
                    "--screened", out("screened_enriched.json"),
                    "--docid", cull_docid,
+                   "--source-name", args.source_name)
+
+    # 第 4.5 步：通知表（2026-12-18 用户拍板）。准入记录中标题含
+    # 变更/澄清/更正/终止/流标等状态词的，另写「变更｜终止公告」通知表提醒人工跟进；
+    # 主表照常写，通知表是额外的提醒出口，不影响主表/剔除表分流。
+    notify_docid = os.environ.get("WECOM_NOTIFY_DOCID", "")
+    if notify_docid and screened["pass"]:
+        run_python(os.path.join(COMMON, "notify_sheet_write.py"),
+                   "--screened", out("screened_enriched.json"),
+                   "--docid", notify_docid,
                    "--source-name", args.source_name)
 
     print("\n链路完成。")

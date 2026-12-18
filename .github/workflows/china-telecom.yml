@@ -48,4 +48,5 @@ jobs:
         env:
           WECOM_MAIN_DOCID: ${{ secrets.WECOM_MAIN_DOCID }}
           WECOM_CULL_DOCID: ${{ secrets.WECOM_CULL_DOCID }}
+          WECOM_NOTIFY_DOCID: ${{ secrets.WECOM_NOTIFY_DOCID }}
         run: python run_pipeline.py --date-from $(date +%F) --date-to $(date +%F)
