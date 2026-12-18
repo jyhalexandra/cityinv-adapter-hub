@@ -40,6 +40,21 @@ jobs:
             wecom-cli auth show --status
           fi
 
+      - name: 云端 curl 探针（定性 405：IP 层拦截 or Python TLS 指纹被拒）
+        run: |
+          echo "== runner 出口 IP =="; curl -s --max-time 10 https://api.ipify.org || echo "(查询失败)"
+          echo; echo "== curl 完整浏览器头直打列表页 =="
+          for i in 1 2 3; do
+            curl -s -o /dev/null -w "curl第${i}次: HTTP=%{http_code} %{time_total}s\n" --max-time 20 \
+              -H "User-Agent: Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36" \
+              -H "Accept: text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8" \
+              -H "Accept-Language: zh-CN,zh;q=0.9,en;q=0.8" \
+              -H "Referer: https://www.powerbeijing-eshop.com/" \
+              -H "Upgrade-Insecure-Requests: 1" \
+              "https://www.powerbeijing-eshop.com/jncms/search/search_result.html?categoryId=2&tabName=%E6%8B%9B%E6%A0%87%E5%85%AC%E5%91%8A&page=1" || true
+            sleep 2
+          done
+
       - name: 跑全链路（抓取 → 命中 → 初审 → 写表）
         env:
           WECOM_MAIN_DOCID: ${{ secrets.WECOM_MAIN_DOCID }}
