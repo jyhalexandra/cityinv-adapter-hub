@@ -1,0 +1,46 @@
+# 定时任务：四川国际招标有限责任公司 sale.scbid.net（北京时间 19:30 = 当天 11:30 UTC）
+# A 型列表抓取：纯 HTTP 直调零浏览器。GET /admin/webApi/saleProject/getSaleList
+# 一次返回全部在挂项目（约80条），projectNature 分组 1国际招标/2政府采购/3工程招标/4自主
+# 采购；无需登录无 WAF。getSalePage 分页接口参数被服务端忽略不可用（恒返第1页8条）。
+# 本站是标书领取系统：项目只在领取窗口内挂出、过期消失，无历史回抓通道；
+# 详情需登录付费，只看标题不进详情（用户拍板）。
+name: scbidnet
+
+on:
+  schedule:
+    - cron: "30 11 * * *"
+  workflow_dispatch:         # 支持在网页上手动点一次跑
+
+jobs:
+  scrape:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: adapters/scbidnet
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: 安装企微写表工具并恢复授权
+        env:
+          WECOM_CREDENTIALS_B64: ${{ secrets.WECOM_CREDENTIALS_B64 }}
+        run: |
+          if [ -z "$WECOM_CREDENTIALS_B64" ]; then
+            echo "缺少 Secret WECOM_CREDENTIALS_B64，写表步会失败（抓取/命中/初审不受影响）"
+          else
+            npm install -g @wecom/cli@1.2.1
+            mkdir -p ~/.config
+            echo "$WECOM_CREDENTIALS_B64" | base64 -d | tar xzf - -C ~/
+            wecom-cli auth show --status
+          fi
+
+      - name: 跑全链路（抓取 → 命中 → 初审 → 写表）
+        env:
+          WECOM_MAIN_DOCID: ${{ secrets.WECOM_MAIN_DOCID }}
+          WECOM_CULL_DOCID: ${{ secrets.WECOM_CULL_DOCID }}
+          WECOM_NOTIFY_DOCID: ${{ secrets.WECOM_NOTIFY_DOCID }}
+        run: python run_pipeline.py --date-from $(date +%F) --date-to $(date +%F)
