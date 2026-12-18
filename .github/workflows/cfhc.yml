@@ -3,13 +3,11 @@
 # publishDays「近N天」回溯语义（锚点=今天），类目 201 供应商征集 + 211 采购公告。
 # 全站时间字段真 UTC 须 +8 转北京；无频控无反爬，pageSize 固定 10。
 name: cfhc
+
 on:
   schedule:
     - cron: "20 15 * * *"
   workflow_dispatch:         # 支持在网页上手动点一次跑
-  push:
-    paths:
-      - ".github/workflows/cfhc.yml"   # 临时代触发（试跑验证用，验证完撤）
 
 jobs:
   scrape:
@@ -44,5 +42,3 @@ jobs:
           WECOM_CULL_DOCID: ${{ secrets.WECOM_CULL_DOCID }}
           WECOM_NOTIFY_DOCID: ${{ secrets.WECOM_NOTIFY_DOCID }}
         run: python run_pipeline.py --date-from $(date +%F) --date-to $(date +%F)
-
-# 触碰行（代触发试跑，验证完随临时代触发一并撤）

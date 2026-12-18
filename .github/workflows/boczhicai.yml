@@ -2,13 +2,11 @@
 # A 列表抓取型：银行网关固定报文直调（系统码前缀 C08411SUP000），
 # 集中/分散两专区各抓 orgType 1+2；TLS 须放行 legacy renegotiation（fetch 内已处理）。
 name: boczhicai
+
 on:
   schedule:
     - cron: "40 15 * * *"
   workflow_dispatch:         # 支持在网页上手动点一次跑
-  push:
-    paths:
-      - ".github/workflows/boczhicai.yml"   # 临时代触发（试跑验证用，验证完撤）
 
 jobs:
   scrape:
@@ -43,5 +41,3 @@ jobs:
           WECOM_CULL_DOCID: ${{ secrets.WECOM_CULL_DOCID }}
           WECOM_NOTIFY_DOCID: ${{ secrets.WECOM_NOTIFY_DOCID }}
         run: python run_pipeline.py --date-from $(date +%F) --date-to $(date +%F)
-
-# 触碰行（代触发试跑，验证完随临时代触发一并撤）

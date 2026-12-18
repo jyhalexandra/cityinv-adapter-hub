@@ -2,13 +2,11 @@
 # A 列表抓取型：POST /api/purchasing/search 接口直调（必带头 Client-Id: swuee），
 # startDate 仅下沿 ≥ 语义、size 写死 20、recTime 严格倒序；无反爬。
 name: swueecg
+
 on:
   schedule:
     - cron: "30 15 * * *"
   workflow_dispatch:         # 支持在网页上手动点一次跑
-  push:
-    paths:
-      - ".github/workflows/swueecg.yml"   # 临时代触发（试跑验证用，验证完撤）
 
 jobs:
   scrape:
@@ -43,5 +41,3 @@ jobs:
           WECOM_CULL_DOCID: ${{ secrets.WECOM_CULL_DOCID }}
           WECOM_NOTIFY_DOCID: ${{ secrets.WECOM_NOTIFY_DOCID }}
         run: python run_pipeline.py --date-from $(date +%F) --date-to $(date +%F)
-
-# 触碰行（代触发试跑，验证完随临时代触发一并撤）
