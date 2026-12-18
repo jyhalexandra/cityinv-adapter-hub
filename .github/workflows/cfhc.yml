@@ -3,7 +3,6 @@
 # publishDays「近N天」回溯语义（锚点=今天），类目 201 供应商征集 + 211 采购公告。
 # 全站时间字段真 UTC 须 +8 转北京；无频控无反爬，pageSize 固定 10。
 name: cfhc
-
 on:
   schedule:
     - cron: "20 15 * * *"

@@ -2,7 +2,6 @@
 # A 列表抓取型：POST /api/purchasing/search 接口直调（必带头 Client-Id: swuee），
 # startDate 仅下沿 ≥ 语义、size 写死 20、recTime 严格倒序；无反爬。
 name: swueecg
-
 on:
   schedule:
     - cron: "30 15 * * *"

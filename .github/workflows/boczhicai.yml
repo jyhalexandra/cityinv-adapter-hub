@@ -2,7 +2,6 @@
 # A 列表抓取型：银行网关固定报文直调（系统码前缀 C08411SUP000），
 # 集中/分散两专区各抓 orgType 1+2；TLS 须放行 legacy renegotiation（fetch 内已处理）。
 name: boczhicai
-
 on:
   schedule:
     - cron: "40 15 * * *"
