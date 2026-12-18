@@ -14,7 +14,7 @@ import subprocess
 import sys
 
 ADAPTER_DIR = os.path.dirname(os.path.abspath(__file__))
-REPO_ROOT = "/Users/jinyinhua/Desktop/M1广投/来源网站适配器/适配器wb工作簿/cityinv-adapter-hub"
+REPO_ROOT = os.path.dirname(os.path.dirname(ADAPTER_DIR))   # adapters/<site>/ → 仓库根（两层）
 COMMON = os.path.join(REPO_ROOT, "common")
 sys.path.insert(0, COMMON)
 sys.path.insert(0, ADAPTER_DIR)
