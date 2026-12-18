@@ -47,13 +47,15 @@
 #      按发布日期倒序单调。列表型主通道已覆盖全量，此接口留作交叉验证备用。
 import argparse
 import json
+import os
 import re
 import sys
 import time
 import urllib.request
 from datetime import date, datetime, timedelta, timezone
 
-REPO_ROOT = "/Users/jinyinhua/Desktop/M1广投/来源网站适配器/适配器wb工作簿/cityinv-adapter-hub"
+# 仓库内结构：adapters/picc/ → 仓库根三层 dirname（fetch.py 用三层，与 jingneng 同法）
+REPO_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, REPO_ROOT)
 
 from common.date_utils import parse_date  # noqa: E402,F401  （管线约定保留）

@@ -73,7 +73,19 @@ def http_get(url: str) -> str:
     last_err = None
     for attempt in range(1, RETRY_TIMES + 2):
         try:
-            req = urllib.request.Request(url, headers={"User-Agent": UA})
+            # 请求头须补全到浏览器形态：云端首跑仅带 UA 被站点回 405（本机
+            # 同代码 200，差异在机房 IP 对简陋请求头的审查更严），补
+            # Accept/Accept-Language/Referer/Upgrade-Insecure-Requests 后
+            # 与真实浏览器导航请求一致。
+            headers = {
+                "User-Agent": UA,
+                "Accept": ("text/html,application/xhtml+xml,application/xml;"
+                           "q=0.9,image/avif,image/webp,*/*;q=0.8"),
+                "Accept-Language": "zh-CN,zh;q=0.9,en;q=0.8",
+                "Referer": SITE_URL,
+                "Upgrade-Insecure-Requests": "1",
+            }
+            req = urllib.request.Request(url, headers=headers)
             return urllib.request.urlopen(req, timeout=30).read().decode("utf-8", "ignore")
         except Exception as e:  # noqa: BLE001
             last_err = e

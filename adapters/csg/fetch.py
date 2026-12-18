@@ -1,6 +1,10 @@
 # -*- coding: utf-8 -*-
 # 南方电网供应链统一服务平台（bidding.csg.cn）适配器
-# 站型：A 列表抓取型。大汉 CMS 静态发布，无 WAF、无验证码，curl 直连可达。
+# 站型：A 列表抓取型。大汉 CMS 静态发布，无 WAF、无验证码，curl/urllib 直连可达
+# （本机实测列表页 0.26 秒 113KB、详情页 0.26 秒 155KB）。
+# 2026-12-18 云端首跑改版：首版走 playwright 浏览器渲染，云机器上 Page.goto
+# 45 秒超时（无头与 xvfb 移屏有头两模式均超时，机房网络对浏览器握手更敏感）；
+# 站点零反爬，改纯 HTTP 直调，云机器无需 Chrome 与 xvfb。
 # 列表：/{栏目}/index.jhtml 按时间倒序，翻页 /{栏目}/index_{N}.jhtml，深分页实测可达（第100页正常）。
 # 条目：li 块内含 <a href="/{栏目段}/{id}.jhtml"> 标题 + <span class="Black14 Gray">YYYY-MM-DD</span>。
 # 栏目：主表候选 zbgg 招标公告 / fzbgg 非招标公告 / lxcggg 零星采购公告 / lxcgcqgg 零星采购澄清公告；
@@ -14,20 +18,19 @@ import os
 import re
 import sys
 import time
+import urllib.request
 from datetime import date, datetime
 
 # 仓库内结构：adapters/csg/ → 仓库根两层 dirname，common/ 在根下。
-# browser_env 的 CHROME 解析：云机器兜底 runner 预装 google-chrome；
-# 本机不设 CHROME_PATH 时兜底 Playwright 缓存的 Chrome for Testing。
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, REPO_ROOT)
 
-from common.browser_env import new_ctx, first_page  # noqa: E402
 from common.date_utils import parse_date  # noqa: E402
-from playwright.sync_api import sync_playwright  # noqa: E402
 
 SITE_NAME = "南方电网供应链统一服务平台"
 BASE = "https://www.bidding.csg.cn"
+UA = ("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 "
+      "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36")
 
 # 抓取栏目（代号 → 展示名）。顺序即抓取顺序。
 COLUMNS = [
@@ -80,14 +83,20 @@ def parse_list_html(html_text):
     return rows
 
 
-def fetch_column(page, col_code, col_name, df, dt, fetch_time, stats):
+def http_get(url: str) -> str:
+    """GET 一页静态 HTML（urllib 直调，站点无 WAF，curl/urllib 均放行）。"""
+    req = urllib.request.Request(url, headers={"User-Agent": UA})
+    return urllib.request.urlopen(req, timeout=PAGE_TIMEOUT / 1000).read().decode("utf-8", "ignore")
+
+
+def fetch_column(col_code, col_name, df, dt, fetch_time, stats):
     """抓单栏目 [df, dt] 窗口内条目。按时间倒序翻页，整页最早日期出窗即停。"""
     records = []
     for num in range(1, MAX_PAGES + 1):
         url = f"{BASE}/{col_code}/index.jhtml" if num == 1 else f"{BASE}/{col_code}/index_{num}.jhtml"
-        page.goto(url, wait_until="domcontentloaded", timeout=PAGE_TIMEOUT)
+        html_text = http_get(url)
         time.sleep(INTERVAL)
-        rows = parse_list_html(page.content())
+        rows = parse_list_html(html_text)
         if not rows:
             stats.append({"column": col_code, "page": num, "rows": 0})
             break
@@ -125,33 +134,20 @@ def fetch(date_from: str, date_to: str) -> list:
     fetch_time = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     records = []
     seen_keys = set()
-    stats = {"mode": None, "columns": {}}
-    with sync_playwright() as p:
-        for headless, offscreen in [(True, False), (False, True)]:
-            mode_name = "headless" if headless else "headed_offscreen"
-            try:
-                with new_ctx(p, "csg", headless=headless, offscreen=offscreen) as ctx:
-                    page = first_page(ctx)
-                    col_stats = []
-                    for col_code, col_name in COLUMNS:
-                        got = fetch_column(page, col_code, col_name, df, dt, fetch_time, col_stats)
-                        for r in got:
-                            # 站方同一篇文章会同时挂多个栏目（实测零星采购公告与
-                            # 零星采购澄清公告双发布），按文章 ID 去重，保留先见栏目
-                            if r["record_key"] in seen_keys:
-                                continue
-                            seen_keys.add(r["record_key"])
-                            records.append(r)
-                    stats["columns"] = {c: [s for s in col_stats if s.get("column") == c]
-                                        for c, _ in COLUMNS}
-                    stats["mode"] = mode_name
-                    break
-            except Exception as e:
-                stats["columns"] = {"error": str(e)[:200]}
-                print(f"  {SITE_NAME}[{mode_name}] 异常回退: {str(e)[:120]}", flush=True)
+    # 纯 HTTP 直调（2026-12-18 云端首跑改版）：大汉 CMS 静态发布站，curl 直连
+    # 0.26 秒拿全页；首版浏览器渲染方案在云机器上 Page.goto 直接超时（无头与
+    # xvfb 移屏有头两模式均 45 秒超时），站点无任何反爬层，浏览器纯属多余。
+    stats = {"mode": "http_direct", "columns": {}}
+    for col_code, col_name in COLUMNS:
+        got = fetch_column(col_code, col_name, df, dt, fetch_time, col_stats := [])
+        for r in got:
+            # 站方同一篇文章会同时挂多个栏目（实测零星采购公告与
+            # 零星采购澄清公告双发布），按文章 ID 去重，保留先见栏目
+            if r["record_key"] in seen_keys:
                 continue
-    if stats["mode"] is None:
-        raise RuntimeError(f"{SITE_NAME}：无头与移屏有头两种模式均探测失败，抓取中止")
+            seen_keys.add(r["record_key"])
+            records.append(r)
+        stats["columns"][col_code] = col_stats
     with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "fetch_stats.json"), "w", encoding="utf-8") as f:
         json.dump(stats, f, ensure_ascii=False, indent=1)
     return records
