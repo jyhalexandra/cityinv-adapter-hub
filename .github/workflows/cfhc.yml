@@ -1,0 +1,44 @@
+# 定时任务：中信金控采购共享平台 ebid.cfhc.citic（北京时间 23:20 = 当天 15:20 UTC）
+# A 列表抓取型：POST /cms/api/dynamicData/queryContentPage 接口直调，
+# publishDays「近N天」回溯语义（锚点=今天），类目 201 供应商征集 + 211 采购公告。
+# 全站时间字段真 UTC 须 +8 转北京；无频控无反爬，pageSize 固定 10。
+name: cfhc
+
+on:
+  schedule:
+    - cron: "20 15 * * *"
+  workflow_dispatch:         # 支持在网页上手动点一次跑
+
+jobs:
+  scrape:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: adapters/cfhc
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: 安装企微写表工具并恢复授权
+        env:
+          WECOM_CREDENTIALS_B64: ${{ secrets.WECOM_CREDENTIALS_B64 }}
+        run: |
+          if [ -z "$WECOM_CREDENTIALS_B64" ]; then
+            echo "缺少 Secret WECOM_CREDENTIALS_B64，写表步会失败（抓取/命中/初审不受影响）"
+          else
+            npm install -g @wecom/cli@1.2.1
+            mkdir -p ~/.config
+            echo "$WECOM_CREDENTIALS_B64" | base64 -d | tar xzf - -C ~/
+            wecom-cli auth show --status
+          fi
+
+      - name: 跑全链路（抓取 → 命中 → 初审 → 写表）
+        env:
+          WECOM_MAIN_DOCID: ${{ secrets.WECOM_MAIN_DOCID }}
+          WECOM_CULL_DOCID: ${{ secrets.WECOM_CULL_DOCID }}
+          WECOM_NOTIFY_DOCID: ${{ secrets.WECOM_NOTIFY_DOCID }}
+        run: python run_pipeline.py --date-from $(date +%F) --date-to $(date +%F)
