@@ -1,12 +1,16 @@
-# 定时任务：西南联合产权交易所阳光采购平台 swueecg.com（北京时间 23:30 = 当天 15:30 UTC）
-# A 列表抓取型：POST /api/purchasing/search 接口直调（必带头 Client-Id: swuee），
-# startDate 仅下沿 ≥ 语义、size 写死 20、recTime 严格倒序；无反爬。
+# 定时任务已撤（2026-12-18）：swueecg.com 为 IPv4/IPv6 双栈域名（AAAA=中国电信 IPv6，
+# A=四川电信 182.140.195.189），GitHub 云端机器无 IPv6 出口（Errno 101 即刻失败），
+# IPv4 走 Azure 海外机房到四川电信线路同样不可达（三轮云端试跑 0/3 全挂，第 1 页即
+# Network is unreachable 约 40s）；本机同代码正常抓 374 条。与中烟/贵州同类，网络层无解。
+# 保留 workflow_dispatch 手动入口与适配器代码；正式抓取暂由本机承担（本机班次未排）。
+# 本机验证记录：12-17 窗 232 条 dry-run 通过、12-16/12-17/8 天窗口全命中 0（双机复核）。
 name: swueecg
 
+# on:
+#   schedule:
+#     - cron: "30 15 * * *"
 on:
-  schedule:
-    - cron: "30 15 * * *"
-  workflow_dispatch:         # 支持在网页上手动点一次跑
+  workflow_dispatch:         # 手动触发保留（云端连不通，触发仍会失败）
 
 jobs:
   scrape:
