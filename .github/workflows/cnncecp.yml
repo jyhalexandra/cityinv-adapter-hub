@@ -1,0 +1,47 @@
+# 定时任务：中国核工业集团电子采购平台 www.cnncecp.com（北京时间 23:50 = 当天 15:50 UTC）
+# A 列表抓取型：三栏目静态翻页 index_N.jhtml，curl 直连即得全量（列表页瑞数标记不拦）。
+# 详情页滑块过验已内置纯 HTTP 复现（仅 fetch_detail_text 用，主链路不触发）。
+# 注意：非招标聚合页单日可达 40 页 × 1.5s 间隔，全链路约 4 分钟，timeout 30 分钟余量充足。
+name: cnncecp
+
+on:
+  schedule:
+    - cron: "50 15 * * *"
+  workflow_dispatch:         # 支持在网页上手动点一次跑
+
+jobs:
+  scrape:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: adapters/cnncecp
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: 安装 Python 依赖（滑块过验三件套）
+        run: pip install numpy Pillow cryptography
+
+      - name: 安装企微写表工具并恢复授权
+        env:
+          WECOM_CREDENTIALS_B64: ${{ secrets.WECOM_CREDENTIALS_B64 }}
+        run: |
+          if [ -z "$WECOM_CREDENTIALS_B64" ]; then
+            echo "缺少 Secret WECOM_CREDENTIALS_B64，写表步会失败（抓取/命中/初审不受影响）"
+          else
+            npm install -g @wecom/cli@1.2.1
+            mkdir -p ~/.config
+            echo "$WECOM_CREDENTIALS_B64" | base64 -d | tar xzf - -C ~/
+            wecom-cli auth show --status
+          fi
+
+      - name: 跑全链路（抓取 → 命中 → 初审 → 写表）
+        env:
+          WECOM_MAIN_DOCID: ${{ secrets.WECOM_MAIN_DOCID }}
+          WECOM_CULL_DOCID: ${{ secrets.WECOM_CULL_DOCID }}
+          WECOM_NOTIFY_DOCID: ${{ secrets.WECOM_NOTIFY_DOCID }}
+        run: python run_pipeline.py --date-from $(date +%F) --date-to $(date +%F)
