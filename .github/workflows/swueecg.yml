@@ -41,3 +41,5 @@ jobs:
           WECOM_CULL_DOCID: ${{ secrets.WECOM_CULL_DOCID }}
           WECOM_NOTIFY_DOCID: ${{ secrets.WECOM_NOTIFY_DOCID }}
         run: python run_pipeline.py --date-from $(date +%F) --date-to $(date +%F)
+
+# 触碰行（代触发重试，验证完撤）
