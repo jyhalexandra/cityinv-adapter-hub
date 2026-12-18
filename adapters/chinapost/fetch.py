@@ -16,11 +16,13 @@
 #      按项目惯例 fetch 只抓列表（带 fetch_time + list_excerpt），详情补全走
 #      common/enrich_cull_details.py（本站已列入白名单 headless 通道）。
 #   5. 15 词逐词搜索，词表 import common/match_keywords.py（单一出处）；
-#      lucene 是全文检索（标题+正文都可能命中），content 即命中正文的摘要片段，
-#      列表层命中判定与 match_keywords 同口径（title+list_excerpt 双层 casefold）。
+#      lucene 是全文检索（标题+正文都可能命中），content 即命中正文的摘要片段。
+#      【保留口径 2026-12-18 用户拍板】列表标题命中搜索词才进第二道门；
+#      仅正文（摘要）撞上通用词的公告（如信用查询操作说明里的「验证码」）
+#      只在运行日志留痕、不进表，避免剔除表被通用词噪音刷屏。
 #      【逐词搜索型特例】与 ccgp 同构：站点无「按日期列出全量」的开放通路，
 #      只有搜索能翻全站（含邮储银行/中邮保险等子板块公告），因此 fetch 返回
-#      仅列表层词命中记录、matched_keywords 内嵌；采购相关性与剔除收敛
+#      仅标题词命中记录、matched_keywords 内嵌；采购相关性与剔除收敛
 #      交 common/screen_rule_engine.py 规则初审。
 #   6. 云端可达性（2026-12-16 上云前实测）：主站与搜索接口域名海外 DNS 均有记录
 #      （CDN 多节点），本机 HTTPS 200 直过。
@@ -73,9 +75,13 @@ def clean_highlight(s):
 
 
 def matched_in(title, excerpt):
-    """标题+摘要里的 15 词命中（与 common/match_keywords.py 同口径：casefold）。"""
-    text = (title + " " + excerpt).casefold()
-    return [k for k in KEYWORDS if k.casefold() in text]
+    """15 词命中，标题与摘要分开判（2026-12-18 用户拍板口径）：
+    标题命中才进第二道门；仅摘要（正文）撞词的公告留痕不入表。"""
+    t = title.casefold()
+    x = (t + " " + excerpt.casefold())
+    title_hits = [k for k in KEYWORDS if k.casefold() in t]
+    excerpt_hits = [k for k in KEYWORDS if k.casefold() in x]
+    return title_hits, excerpt_hits
 
 
 def fetch(date_from: str, date_to: str) -> list:
@@ -170,20 +176,26 @@ def fetch(date_from: str, date_to: str) -> list:
     if stats["mode"] is None:
         raise RuntimeError(f"{SITE_NAME}：无头与移屏有头两种模式均失败，抓取中止")
 
-    # 按 record_key（详情 URL）去重：同一公告会被多个关键词搜出，
-    # 命中词按记录合并回填（title+list_excerpt 双层匹配，与 match_keywords 同口径）
+    # 按 record_key（详情 URL）去重：同一公告会被多个关键词搜出
     merged = {}
     for r in raw_records:
         key = r["record_key"]
         if key not in merged:
             merged[key] = r
     records = []
+    excerpt_only = 0
     for r in merged.values():
-        hits = matched_in(r["title"], r["list_excerpt"])
-        if not hits:
-            continue  # lucene 全文检索可能只命中正文词：列表层无命中不保留（闸门口径）
-        r["matched_keywords"] = hits
+        title_hits, excerpt_hits = matched_in(r["title"], r["list_excerpt"])
+        if not title_hits:
+            # 2026-12-18 用户拍板：仅正文（摘要）撞上通用词的公告只留痕不入表
+            excerpt_only += 1
+            print(f"  [留痕] 仅正文撞词 {excerpt_hits} 未入标题：{r['title'][:60]}",
+                  flush=True)
+            continue
+        r["matched_keywords"] = title_hits
         records.append(r)
+    print(f"  保留口径：标题命中入表 {len(records)} 条；仅正文撞词留痕 {excerpt_only} 条",
+          flush=True)
     return records
 
 

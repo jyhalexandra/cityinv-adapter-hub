@@ -24,6 +24,9 @@
 #            text 注明「无独立原文链接」；
 #   时间列：线索抓取时间、最后更新时间。
 # 后续详情核验不回改本表。
+# 跨班次查重（2026-12-18 用户拍板补齐）：写表前拉取本表现有「去重ID」集合，
+#   待写记录的去重ID已存在时跳过该行（上云验证 run 与晚班次先后写同一公告的根因）。
+#   拉表失败的处置：fast-fail 中止本次写表——宁可不写，不可写重（重复记录须人工删）。
 import argparse
 import json
 import os
@@ -57,6 +60,40 @@ SOURCE_REGION = {
 def normalize(text):
     """标题/采购人标准化：去空白，用于去重ID。"""
     return "".join(str(text or "").split())
+
+
+def fetch_existing_dedup_ids(docid, sheet_title):
+    """拉取剔除表现有记录的「去重ID」全量集合。
+    CLI 返回结构：顶层 {records:[...], next:<下页起始偏移>, total:N}，
+    每页默认 40 条，next 为空/等于已取总数时收尾。
+    任何失败就地抛错——查重拿不到现状时宁可不写（fast-fail，禁止跳过查重硬写）。"""
+    existing = set()
+    start = 0
+    while True:
+        resp_path = os.path.join(os.environ.get("TMPDIR", "/tmp"),
+                                 f"cull_dedup_{os.urandom(8).hex()}.json")
+        cmd = ["wecom-cli", "smartsheet", "records", "list",
+               "--docid", docid, "--sheet-title", sheet_title,
+               "--start", str(start), "-o", resp_path]
+        proc = subprocess.run(cmd, capture_output=True, text=True, timeout=120)
+        if proc.returncode != 0:
+            raise RuntimeError(f"查重拉表失败 stderr={proc.stderr[:300]} stdout={proc.stdout[:300]}")
+        with open(resp_path, encoding="utf-8") as f:
+            resp = json.load(f)
+        os.remove(resp_path)
+        if resp.get("errcode") != 0:
+            raise RuntimeError(f"查重拉表接口报错：{resp.get('errmsg')}")
+        for rec in resp.get("records") or []:
+            dv = (rec.get("values") or {}).get("去重ID")
+            if isinstance(dv, list):
+                dv = dv[0].get("text", "") if dv else ""
+            if dv:
+                existing.add(str(dv))
+        nxt = resp.get("next")
+        batch = len(resp.get("records") or [])
+        if not batch or nxt is None or nxt <= start:
+            return existing
+        start = nxt
 
 
 def infer_notice_type(record, title):
@@ -213,6 +250,29 @@ def main():
     now = time.strftime("%Y-%m-%d %H:%M:%S")
     records = [{"values": build_cull_row(r, args.source_name, args.fetch_time, now, args.docid)}
                for r in culled]
+
+    if not args.dry_run:
+        # ── 跨班次查重（2026-12-18 用户拍板）：与现有去重ID撞车的行跳过 ──
+        # 批内自身也可能重复（同公告多关键词搜出/同班双写），用 seen 边过边收敛。
+        # dry-run 不拉表——dry-run 的用途是核对将写内容，不访问线上现状。
+        existing_ids = fetch_existing_dedup_ids(args.docid, args.sheet_title)
+        kept, skipped = [], []
+        seen = set()
+        for item in records:
+            did = str(item["values"].get("去重ID") or "")
+            if did and (did in existing_ids or did in seen):
+                skipped.append(did)
+                continue
+            seen.add(did)
+            kept.append(item)
+        if skipped:
+            print(f"查重跳过 {len(skipped)} 条（去重ID已在剔除表中）：")
+            for did in skipped:
+                print(f"  - {did[:70]}")
+        records = kept
+    if not records:
+        print("查重后待写 0 条，无需写表")
+        return
 
     if args.dry_run:
         print(f"dry-run：将写 {len(records)} 条到「{args.sheet_title}」")
