@@ -7,6 +7,9 @@ on:
   schedule:
     - cron: "30 15 * * *"
   workflow_dispatch:         # 支持在网页上手动点一次跑
+  push:
+    paths:
+      - ".github/workflows/swueecg.yml"   # 临时代触发（试跑验证用，验证完撤）
 
 jobs:
   scrape:
