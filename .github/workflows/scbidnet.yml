@@ -10,9 +10,6 @@ on:
   schedule:
     - cron: "30 11 * * *"
   workflow_dispatch:         # 支持在网页上手动点一次跑
-  push:
-    paths:
-      - ".github/workflows/scbidnet.yml"   # 临时代触发（首次试跑用，验证完撤）
 
 jobs:
   scrape:

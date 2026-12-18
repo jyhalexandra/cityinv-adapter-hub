@@ -1,17 +1,18 @@
-# 定时任务：京能e购 www.powerbeijing-eshop.com（北京时间 19:40 = 当天 11:40 UTC）
-# A 型列表抓取：纯 HTTP 直调服务端渲染列表页（无 WAF，curl 放行），
-# dates 参数服务端无效 → 翻页抓全量 + 本地窗口过滤；发布日期列表自带，
-# 倒序翻页早停=本页最早日期<窗口下沿。类目 2招标/3变更/4中标结果/5中标候选人公示/
-# 6终止 + 采购公告列表 categoryIds=10,11,12,13（询价/自采主力板块）。
+# 定时任务：京能e购 www.powerbeijing-eshop.com（班次已撤，仅手动入口）
+# A 型列表抓取：纯 HTTP 直调服务端渲染列表页，dates 参数服务端无效 →
+# 翻页抓全量 + 本地窗口过滤；发布日期列表自带，倒序翻页早停=本页最早日期<窗口下沿。
+# 类目 2招标/3变更/4中标结果/5中标候选人公示/6终止 + 采购公告列表
+# categoryIds=10,11,12,13（询价/自采主力板块）。
+# 【2026-12-18 云端定性：撤班次】站点对 GitHub runner 出口 IP 段拦截：
+# 云端 curl 完整浏览器头（UA/Accept/Accept-Language/Referer/Upgrade-
+# Insecure-Requests）直打列表页 3 次 3 个 405（出口 20.81.230.136 Azure 美东），
+# 本机同头同 URL 200；补全请求头前后云端均 405。与 swueecg 同类机房 IP
+# 问题（那边网络层不通，这边应用层 405），云上无解，本机可正常抓取
+# （窗口 234 条），待用户拍板是否排本地班次。
 name: jingneng
 
 on:
-  schedule:
-    - cron: "40 11 * * *"
-  workflow_dispatch:         # 支持在网页上手动点一次跑
-  push:
-    paths:
-      - ".github/workflows/jingneng.yml"   # 临时代触发（首次试跑用，验证完撤）
+  workflow_dispatch:         # 仅手动触发（云端班次已撤）
 
 jobs:
   scrape:
@@ -39,21 +40,6 @@ jobs:
             echo "$WECOM_CREDENTIALS_B64" | base64 -d | tar xzf - -C ~/
             wecom-cli auth show --status
           fi
-
-      - name: 云端 curl 探针（定性 405：IP 层拦截 or Python TLS 指纹被拒）
-        run: |
-          echo "== runner 出口 IP =="; curl -s --max-time 10 https://api.ipify.org || echo "(查询失败)"
-          echo; echo "== curl 完整浏览器头直打列表页 =="
-          for i in 1 2 3; do
-            curl -s -o /dev/null -w "curl第${i}次: HTTP=%{http_code} %{time_total}s\n" --max-time 20 \
-              -H "User-Agent: Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36" \
-              -H "Accept: text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8" \
-              -H "Accept-Language: zh-CN,zh;q=0.9,en;q=0.8" \
-              -H "Referer: https://www.powerbeijing-eshop.com/" \
-              -H "Upgrade-Insecure-Requests: 1" \
-              "https://www.powerbeijing-eshop.com/jncms/search/search_result.html?categoryId=2&tabName=%E6%8B%9B%E6%A0%87%E5%85%AC%E5%91%8A&page=1" || true
-            sleep 2
-          done
 
       - name: 跑全链路（抓取 → 命中 → 初审 → 写表）
         env:
