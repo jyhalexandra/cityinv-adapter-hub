@@ -1,0 +1,45 @@
+# 定时任务：京能e购 www.powerbeijing-eshop.com（北京时间 19:40 = 当天 11:40 UTC）
+# A 型列表抓取：纯 HTTP 直调服务端渲染列表页（无 WAF，curl 放行），
+# dates 参数服务端无效 → 翻页抓全量 + 本地窗口过滤；发布日期列表自带，
+# 倒序翻页早停=本页最早日期<窗口下沿。类目 2招标/3变更/4中标结果/5中标候选人公示/
+# 6终止 + 采购公告列表 categoryIds=10,11,12,13（询价/自采主力板块）。
+name: jingneng
+
+on:
+  schedule:
+    - cron: "40 11 * * *"
+  workflow_dispatch:         # 支持在网页上手动点一次跑
+
+jobs:
+  scrape:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: adapters/jingneng
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: 安装企微写表工具并恢复授权
+        env:
+          WECOM_CREDENTIALS_B64: ${{ secrets.WECOM_CREDENTIALS_B64 }}
+        run: |
+          if [ -z "$WECOM_CREDENTIALS_B64" ]; then
+            echo "缺少 Secret WECOM_CREDENTIALS_B64，写表步会失败（抓取/命中/初审不受影响）"
+          else
+            npm install -g @wecom/cli@1.2.1
+            mkdir -p ~/.config
+            echo "$WECOM_CREDENTIALS_B64" | base64 -d | tar xzf - -C ~/
+            wecom-cli auth show --status
+          fi
+
+      - name: 跑全链路（抓取 → 命中 → 初审 → 写表）
+        env:
+          WECOM_MAIN_DOCID: ${{ secrets.WECOM_MAIN_DOCID }}
+          WECOM_CULL_DOCID: ${{ secrets.WECOM_CULL_DOCID }}
+          WECOM_NOTIFY_DOCID: ${{ secrets.WECOM_NOTIFY_DOCID }}
+        run: python run_pipeline.py --date-from $(date +%F) --date-to $(date +%F)
