@@ -1,4 +1,6 @@
 # 定时任务：中国电信阳光采招网（北京时间 20:10 = 当天 12:10 UTC）
+# 2026-12-21 改逐词搜索型（纯 HTTP 直调，撤浏览器）：15 词逐词调
+# queryListNew 的 title 真过滤搜索，解决旧版列表混排+早停截断漏抓问题。
 name: china-telecom
 
 on:
@@ -20,16 +22,8 @@ jobs:
         with:
           python-version: "3.11"
 
-      - name: 缓存 Playwright 浏览器（命中缓存免下载 150MB）
-        uses: actions/cache@v4
-        with:
-          path: ~/.cache/ms-playwright
-          key: playwright-chromium-${{ hashFiles('requirements.txt') }}
-
-      - name: 安装依赖与 Chromium
-        run: |
-          pip install -r ../../requirements.txt
-          python -m playwright install chromium
+      - name: 安装依赖
+        run: pip install -r ../../requirements.txt
 
       - name: 安装企微写表工具并恢复授权
         env:
