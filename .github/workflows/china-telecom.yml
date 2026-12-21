@@ -7,6 +7,10 @@ on:
   schedule:
     - cron: "10 12 * * *"
   workflow_dispatch:         # 支持在网页上手动点一次跑
+  push:                      # 临时代触发（验证改造版首跑，验证后撤除）
+    paths:
+      - "adapters/china_telecom/**"
+      - ".github/workflows/china-telecom.yml"
 
 jobs:
   scrape:
@@ -44,3 +48,4 @@ jobs:
           WECOM_CULL_DOCID: ${{ secrets.WECOM_CULL_DOCID }}
           WECOM_NOTIFY_DOCID: ${{ secrets.WECOM_NOTIFY_DOCID }}
         run: python run_pipeline.py --date-from $(date +%F) --date-to $(date +%F)
+
