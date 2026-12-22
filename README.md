@@ -109,6 +109,17 @@ cityinv-adapter-hub/
    - `schedule.cron`：换成错峰时间（注意 GitHub 用 UTC，北京时间 = UTC + 8）
    - `working-directory`：指向 `adapters/<站名>`
 5. 本地先 `--dry-run` 跑通，再推上GitHub
+6. **详情可达性测试（推 GitHub 前必做，2026-12-21 用户拍板规则）**：
+   用真实的一条 `detail_url` 实测三类通道，结果**直接输出给用户拍板**：
+   - 纯 HTTP：`curl -s -m 20 -A "<浏览器UA>" "<detail_url>"`，看正文词是否直出；
+   - 无头浏览器：`browser_env.open_with_fallback` 开详情页等渲染，看 `inner_text("body")`；
+   - 真 Chrome CDP：无头被拦（瑞数/PS-XNN 类）才试这条；本机可用、云上不可用的要标注。
+   可达 → 加 `common/enrich_cull_details.py` 的 `DETAIL_SITES` 白名单（选对通道，
+   通道与实测结论写进注释）；不可达 → 记录原因（登录墙/付费墙/防护拦截/接口需认证），
+   不留「未评估」的新站。顺带把详情正文喂 `extract_fields()` 验证五个字段
+   （采购人/代理机构/预算/两个截止）的提取效果；写法特殊的站（散文式时间、
+   区间下载等）补专用正则并跑全量回归。列表行内嵌正文全文的站（picc/cfhc 型）
+   走 `record_text` 通道，零浏览器零成本。
 
 ## 必配的仓库 Secrets（Settings → Secrets and variables → Actions）
 

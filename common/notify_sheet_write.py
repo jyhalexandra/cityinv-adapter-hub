@@ -161,7 +161,9 @@ def parse_budget(record):
 
 
 def build_notify_row(record, source_name, fetch_time, now, docid=""):
-    """单条 PASS 记录 → 通知表 16 列 values（列名与 2026-12-18 实拉字段清单一致）。"""
+    """单条 PASS 记录 → 通知表 16 列 values（列名与 2026-12-18 实拉字段清单一致）。
+    直达模式（--direct）：记录带 _notify_type/_notify_word（栏目即状态分类），
+    走栏目口径；普通模式按标题状态词判定。"""
     title = str(record.get("title", "") or "")
     url = str(record.get("detail_url", "") or "")
     publish_date = str(record.get("publish_date", "") or record.get("createDate", "") or "")[:10] or "未公布"
@@ -170,8 +172,13 @@ def build_notify_row(record, source_name, fetch_time, now, docid=""):
     agent = str(record.get("agent") or "") or "未公布"
     region = str(record.get("region") or "") or SOURCE_REGION.get(source_name, "未公布")
     budget_val = parse_budget(record)
+    doc_type = str(record.get("doc_type") or "")
+    if record.get("_notify_type"):
+        ntype = record["_notify_type"]
+        hit_word = record.get("_notify_word") or doc_type
+    else:
+        ntype, hit_word = notice_status(title)
     notice_type = infer_notice_type(record, title)
-    ntype, hit_word = notice_status(title)
 
     if url.startswith("http"):
         link_value = [{"text": "公告原文", "link": url, "type": "url"}]
@@ -196,9 +203,13 @@ def build_notify_row(record, source_name, fetch_time, now, docid=""):
     keywords = record.get("matched_keywords") or []
     if keywords:
         facts.append(f"命中关键词：{'、'.join(keywords)}")
+    extra = str(record.get("_notify_extra") or "")
     summary = ("；".join(facts)
-               + f"。本公告为状态更新类（标题含「{hit_word}」），已同步写主表评分，"
-               "请跟进核实标讯最新状态与可行动性。")
+               + (f"；{extra}" if extra else "")
+               + (f"。本公告为状态更新类（来源：{hit_word}），已同步写主表评分，"
+                  "请跟进核实标讯最新状态与可行动性。"
+                  if not record.get("_notify_type")
+                  else "。本公告为状态更新类（栏目直达），请跟进核实标讯最新状态与可行动性。"))
 
     return {
         "线索标题": title,
@@ -230,6 +241,8 @@ def main():
     parser.add_argument("--source-name", default="未标注")
     parser.add_argument("--fetch-time", default=time.strftime("%Y-%m-%d %H:%M:%S"))
     parser.add_argument("--dry-run", action="store_true")
+    parser.add_argument("--direct", action="store_true",
+                        help="直达模式：pass 数组全部收录（栏目即状态分类，不按标题状态词过滤）")
     args = parser.parse_args()
     if not args.docid:
         print("缺少 docid：请传 --docid 或设置环境变量 WECOM_NOTIFY_DOCID", file=sys.stderr)
@@ -239,10 +252,20 @@ def main():
         screened = json.load(f)
     passed = screened.get("pass", [])
 
-    # 收录口径：PASS 记录中标题命中状态词的子集（R1 业务优先改判的记录天然在内）
+    # 收录口径：普通模式 = PASS 记录中标题命中状态词的子集（R1 业务优先改判的记录天然在内）；
+    # 直达模式（--direct）= pass 数组全部收录（栏目本身即状态分类，如国家管网 13/14 栏目）。
     matched = []
     for r in passed:
         title = str(r.get("title", "") or "")
+        if args.direct:
+            ntype = (r.get("_notify_type")
+                     or ("变更/澄清" if "变更" in title else
+                         ("终止" if any(w in title for w in ("终止", "取消", "暂停", "异常", "失败", "流标", "废标")) else "变更/澄清")))
+            r = dict(r)
+            r["_notify_type"] = ntype
+            r.setdefault("_notify_word", str(r.get("doc_type") or ""))
+            matched.append(r)
+            continue
         ntype, hit_word = notice_status(title)
         if ntype:
             r = dict(r)
