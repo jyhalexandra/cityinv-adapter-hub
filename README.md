@@ -127,6 +127,8 @@ cityinv-adapter-hub/
 |---|---|
 | `WECOM_MAIN_DOCID` | 主表「抓取线索」所在智能表格 docid |
 | `WECOM_CULL_DOCID` | 剔除表「AI剔除线索」所在智能表格 docid |
+| `WECOM_NOTIFY_DOCID` | 通知表「变更｜终止公告」所在智能表格 docid（可选；配了才写通知/结果子表） |
+| `WECOM_RESULT_DOCID` | 结果表「结果公告」所在智能表格 docid（可选；缺省回退 WECOM_NOTIFY_DOCID，两表同文档时不用配） |
 | `WECOM_CREDENTIALS_B64` | 企微 wecom-cli 授权凭证包（base64 编码的 tar.gz，见下节） |
 | `CHROME_PATH`（可选） | 本机跑时指定 Chrome for Testing 实体路径；云机器用预装 Chrome，可不填 |
 

@@ -47,4 +47,5 @@ jobs:
           WECOM_MAIN_DOCID: ${{ secrets.WECOM_MAIN_DOCID }}
           WECOM_CULL_DOCID: ${{ secrets.WECOM_CULL_DOCID }}
           WECOM_NOTIFY_DOCID: ${{ secrets.WECOM_NOTIFY_DOCID }}
+          WECOM_RESULT_DOCID: ${{ secrets.WECOM_RESULT_DOCID }}
         run: xvfb-run -a --server-args="-screen 0 1440x900x24" python run_pipeline.py --date-from $(date +%F) --date-to $(date +%F)
