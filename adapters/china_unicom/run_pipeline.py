@@ -15,7 +15,6 @@ import json
 import os
 import subprocess
 import sys
-import time
 
 ADAPTER_DIR = os.path.dirname(os.path.abspath(__file__))
 REPO_ROOT = os.path.dirname(os.path.dirname(ADAPTER_DIR))
@@ -51,7 +50,6 @@ def main():
     args = parser.parse_args()
 
     fetch_mod = __import__(ADAPTER_MODULE)
-    fetch_time = time.strftime("%Y-%m-%d %H:%M:%S")
     out = lambda name: os.path.join(OUTPUT_DIR, name)
 
     # 第 1 步：适配器抓列表
@@ -150,72 +148,12 @@ def main():
                    "--docid", cull_docid,
                    "--source-name", args.source_name)
 
-    # 第 4.5 步：子表分流（2026-12-23 用户拍板：结果/失败类公告须进对应子表）。
-    # 分流依据 = doc_type（站方接口 annoType 结构化分类）优先、标题状态词兜底，
-    # 与规则引擎的标题判定相互独立：无论准入主表还是 R1 剔除，结果/失败类都补进子表。
-    #   doc_type 含「候选人/结果」 → 「结果公告」表（result_sheet_write，绕两道门直达）
-    #   标题/类型含状态词（变更/终止/失败…） → 「变更｜终止公告」表（notify_sheet_write）
-    # 子表是主表/剔除表之外的提醒出口，不影响第 4 步分流结论。
-    notify_docid = os.environ.get("WECOM_NOTIFY_DOCID", "")
-    result_docid = os.environ.get("WECOM_RESULT_DOCID", notify_docid)
-    notify_pool = screened["pass"] + screened["cull"]  # 子表口径覆盖剔除记录（软研院判例：失败公告被 R1 剔后仍须进通知表）
-
-    def _result_hit(rec):
-        """结果公告类判定：doc_type 结构化优先，标题「候选人/中标结果」兜底。"""
-        dt = str(rec.get("doc_type") or "")
-        title = str(rec.get("title") or "")
-        return ("候选人" in dt or "中标结果" in dt
-                or "候选人" in title or "中标结果" in title)
-
-    result_records = [r for r in notify_pool if _result_hit(r)]
-    result_fields = [{} for _ in result_records]  # 联通无详情结构化接口，字段全走「未公布」占位
-
-    if notify_docid or result_docid:
-        step(4.5, "子表分流（结果公告 + 变更｜终止公告）")
-        if result_docid and result_records:
-            with open(out("result_records.json"), "w", encoding="utf-8") as f:
-                json.dump(result_records, f, ensure_ascii=False, indent=1)
-            with open(out("result_fields.json"), "w", encoding="utf-8") as f:
-                json.dump(result_fields, f, ensure_ascii=False, indent=1)
-            print(f"结果公告类 {len(result_records)} 条 →「结果公告」表")
-            run_python(os.path.join(COMMON, "result_sheet_write.py"),
-                       "--records", out("result_records.json"),
-                       "--fields", out("result_fields.json"),
-                       "--docid", result_docid,
-                       "--source-name", args.source_name,
-                       "--fetch-time", fetch_time)
-        # 通知表收录口径：非结果类的状态更新记录（变更/终止/失败等）。
-        # doc_type 命中状态词直达收录（结构化口径）；纯标题兜底交给 notify_sheet_write 普通模式。
-        notify_direct = []
-        STATUS_WORDS = ("变更", "澄清", "更正", "延期", "补遗", "补充",
-                        "终止", "取消", "暂停", "流标", "废标", "失败")
-        for r in notify_pool:
-            if _result_hit(r):
-                continue
-            dt = str(r.get("doc_type") or "")
-            title = str(r.get("title") or "")
-            hit = next((w for w in STATUS_WORDS if w in dt or w in title), "")
-            if hit:
-                item = dict(r)
-                item["_notify_word"] = dt or hit
-                if "失败" in dt or "失败" in title or "流标" in dt or "流标" in title or "废标" in dt or "废标" in title:
-                    item["_notify_type"] = "流标"
-                elif any(w in dt for w in ("终止", "取消", "暂停")) or any(w in title for w in ("终止", "取消", "暂停")):
-                    item["_notify_type"] = "终止"
-                else:
-                    item["_notify_type"] = "变更/澄清"
-                notify_direct.append(item)
-        if notify_docid and notify_direct:
-            with open(out("notify_direct.json"), "w", encoding="utf-8") as f:
-                json.dump({"pass": notify_direct}, f, ensure_ascii=False, indent=1)
-            print(f"状态更新类 {len(notify_direct)} 条 →「变更｜终止公告」表")
-            run_python(os.path.join(COMMON, "notify_sheet_write.py"),
-                       "--screened", out("notify_direct.json"),
-                       "--docid", notify_docid,
-                       "--source-name", args.source_name,
-                       "--direct")
-        if not result_records and not notify_direct:
-            print("子表口径：本班次无结果公告类/状态更新类记录，两张子表均不写")
+    # 第 4.5 步：子表分流（2026-12-24 全站推广，common/subsheet_route.py 统一出口）。
+    # doc_type 结构化优先+标题兜底：结果类→「结果公告」表、状态类→「变更｜终止公告」表；
+    # 通知池=pass+cull（剔除记录也进子表口径）；未配置 Secrets 时对应出口自动跳过。
+    run_python(os.path.join(COMMON, "subsheet_route.py"),
+               "--screened", out("screened_enriched.json"),
+               "--source-name", args.source_name)
 
     print("\n链路完成。")
 

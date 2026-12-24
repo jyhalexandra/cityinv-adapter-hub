@@ -13,6 +13,7 @@ cityinv-adapter-hub/
 │   ├── verify_sheet_rows.py   写表闸门（命中 0 就写 0 条，越权写入就地拦截）
 │   ├── smart_sheet_write.py   主表「抓取线索」唯一写表入口
 │   ├── cull_sheet_write.py    剔除表「AI剔除线索」写表入口
+│   ├── subsheet_route.py      子表分流统一出口（结果公告/变更终止公告，doc_type 驱动）
 │   └── record_builder_example.py  44 列字段映射样例
 ├── adapters/                ← 各网站适配器（每站一个目录）
 │   ├── china_mobile/          中国移动采购与招标网（页内调接口，无头优先）
@@ -104,10 +105,14 @@ cityinv-adapter-hub/
 
 1. 复制 `adapters/_template/` 为 `adapters/<站名>/`
 2. 改 `fetch.py`：填 SITE_URL，把占位代码换成该站真实的翻页与提取逻辑
+   （**记录字段必须带 `doc_type`** = 站方公告类型/栏目名，子表分流依据；
+   详情结构化接口可用的站额外产出 `buyer/agent/region/win_price_wan` 字段）
 3. 改 `run_pipeline.py`：改 SITE_NAME（两个文件的 SITE_NAME 要一致）
 4. 复制 `.github/workflows/adapter-template.yml` 为 `<站名>.yml`，改两处：
    - `schedule.cron`：换成错峰时间（注意 GitHub 用 UTC，北京时间 = UTC + 8）
    - `working-directory`：指向 `adapters/<站名>`
+   （4 表接线已在模板内置：MAIN/CULL/NOTIFY/RESULT 四个环境变量照抄即可，
+   Secrets 是仓库级一次配置全站共享，新站无需单独建）
 5. 本地先 `--dry-run` 跑通，再推上GitHub
 6. **详情可达性测试（推 GitHub 前必做，2026-12-21 用户拍板规则）**：
    用真实的一条 `detail_url` 实测三类通道，结果**直接输出给用户拍板**：
@@ -120,6 +125,19 @@ cityinv-adapter-hub/
    （采购人/代理机构/预算/两个截止）的提取效果；写法特殊的站（散文式时间、
    区间下载等）补专用正则并跑全量回归。列表行内嵌正文全文的站（picc/cfhc 型）
    走 `record_text` 通道，零浏览器零成本。
+7. **子表分流核验（2026-12-24 全站推广后新增）**：`--dry-run` 输出里确认
+   第 4.5 步子表分流判定符合预期——结果类（候选人公示/中标结果）进
+   「结果公告」表、状态类（变更/终止/失败/流标）进「变更｜终止公告」表；
+   有样例时把 dry-run 的分流结果贴给用户确认后再推。
+
+## 四表写入链路（新站自动继承，无需额外配置）
+
+| 表 | 写入条件 | 出口脚本 |
+|---|---|---|
+| 抓取线索（主表） | 15 词命中 + 规则初审准入 | smart_sheet_write.py |
+| AI剔除线索 | 规则初审剔除 | cull_sheet_write.py |
+| 变更｜终止公告 | 状态类（变更/澄清/终止/流标/失败等，doc_type 优先+标题兜底，剔除记录也收） | subsheet_route.py → notify_sheet_write.py --direct |
+| 结果公告 | 结果类（候选人公示/中标结果，绕两道门直达） | subsheet_route.py → result_sheet_write.py |
 
 ## 必配的仓库 Secrets（Settings → Secrets and variables → Actions）
 
@@ -127,8 +145,8 @@ cityinv-adapter-hub/
 |---|---|
 | `WECOM_MAIN_DOCID` | 主表「抓取线索」所在智能表格 docid |
 | `WECOM_CULL_DOCID` | 剔除表「AI剔除线索」所在智能表格 docid |
-| `WECOM_NOTIFY_DOCID` | 通知表「变更｜终止公告」所在智能表格 docid（可选；配了才写通知/结果子表） |
-| `WECOM_RESULT_DOCID` | 结果表「结果公告」所在智能表格 docid（可选；缺省回退 WECOM_NOTIFY_DOCID，两表同文档时不用配） |
+| `WECOM_NOTIFY_DOCID` | 通知表「变更｜终止公告」所在智能表格 docid（配了才写两张子表；一次配置全站共享） |
+| `WECOM_RESULT_DOCID` | 结果表「结果公告」所在智能表格 docid（缺省回退 WECOM_NOTIFY_DOCID，两表同文档时不用配） |
 | `WECOM_CREDENTIALS_B64` | 企微 wecom-cli 授权凭证包（base64 编码的 tar.gz，见下节） |
 | `CHROME_PATH`（可选） | 本机跑时指定 Chrome for Testing 实体路径；云机器用预装 Chrome，可不填 |
 

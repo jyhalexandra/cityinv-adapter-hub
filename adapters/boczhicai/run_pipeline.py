@@ -138,15 +138,12 @@ def main():
                    "--docid", cull_docid,
                    "--source-name", args.source_name)
 
-    # 第 4.5 步：通知表（2026-12-18 用户拍板）。准入记录中标题含
-    # 变更/澄清/更正/终止/流标等状态词的，另写「变更｜终止公告」通知表提醒人工跟进；
-    # 主表照常写，通知表是额外的提醒出口，不影响主表/剔除表分流。
-    notify_docid = os.environ.get("WECOM_NOTIFY_DOCID", "")
-    if notify_docid and screened["pass"]:
-        run_python(os.path.join(COMMON, "notify_sheet_write.py"),
-                   "--screened", out("screened_enriched.json"),
-                   "--docid", notify_docid,
-                   "--source-name", args.source_name)
+    # 第 4.5 步：子表分流（2026-12-24 全站推广，common/subsheet_route.py 统一出口）。
+    # doc_type 结构化优先+标题兜底：结果类→「结果公告」表、状态类→「变更｜终止公告」表；
+    # 通知池=pass+cull（剔除记录也进子表口径）；未配置 Secrets 时对应出口自动跳过。
+    run_python(os.path.join(COMMON, "subsheet_route.py"),
+               "--screened", out("screened_enriched.json"),
+               "--source-name", args.source_name)
 
     print("\n链路完成。")
 
