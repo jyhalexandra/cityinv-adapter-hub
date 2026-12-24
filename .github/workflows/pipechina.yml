@@ -1,0 +1,48 @@
+# 定时任务：国家管网集团数字供应链平台 iscm.pipechina.com.cn:8443（北京时间 23:30 = 当天 15:30 UTC）
+# A 列表抓取型：六栏目 POST 接口匿名直调（招标类毫秒时间戳、非招标类日期字符串），
+# 三路分流：cat=1/4 主线两道门；13/14 直达「变更｜终止公告」；2/3 直达「结果公告」。
+# 纯 HTTP 零浏览器依赖，周窗约 140 条=8 页/栏目，全链路约 3 分钟。
+name: pipechina
+
+on:
+  schedule:
+    - cron: "30 15 * * *"
+  workflow_dispatch:         # 支持在网页上手动点一次跑
+
+jobs:
+  scrape:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: adapters/pipechina
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: 安装 Python 依赖
+        run: pip install -r ../../requirements.txt
+
+      - name: 安装企微写表工具并恢复授权
+        env:
+          WECOM_CREDENTIALS_B64: ${{ secrets.WECOM_CREDENTIALS_B64 }}
+        run: |
+          if [ -z "$WECOM_CREDENTIALS_B64" ]; then
+            echo "缺少 Secret WECOM_CREDENTIALS_B64，写表步会失败（抓取/命中/初审不受影响）"
+          else
+            npm install -g @wecom/cli@1.2.1
+            mkdir -p ~/.config
+            echo "$WECOM_CREDENTIALS_B64" | base64 -d | tar xzf - -C ~/
+            wecom-cli auth show --status
+          fi
+
+      - name: 跑全链路（抓取 → 命中 → 初审 → 写表）
+        env:
+          WECOM_MAIN_DOCID: ${{ secrets.WECOM_MAIN_DOCID }}
+          WECOM_CULL_DOCID: ${{ secrets.WECOM_CULL_DOCID }}
+          WECOM_NOTIFY_DOCID: ${{ secrets.WECOM_NOTIFY_DOCID }}
+          WECOM_RESULT_DOCID: ${{ secrets.WECOM_RESULT_DOCID }}
+        run: python run_pipeline.py --date-from $(date +%F) --date-to $(date +%F)

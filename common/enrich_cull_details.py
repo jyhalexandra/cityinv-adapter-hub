@@ -11,10 +11,11 @@
 #   联通（瑞数防护，每多一页多一次白屏风险，云上刚跑顺不冒险）
 #   移动/电信（列表页拿不到详情直链，无 URL 可开）
 #   守正（列表层已带公告编号/采购类型/截止，无增量需求，避免 EdgeOne 挑战）
-# 通道三类：
+# 通道四类：
 #   headless    公用无头浏览器（browser_env，失败自动回退移屏有头）
 #   cdp_real    真实 Chrome + CDP（ccgp 的 PS-XNN 只放这条通道，与 fetch 同款档案）
 #   record_text 列表行内嵌正文全文（人保/中信金采 list_excerpt），本地提取零浏览器
+#   oss_doc     详情 URL 即附件直链（中银三星人寿 OSS docx/pdf 匿名下载本地解析），零浏览器
 # 单条详情失败降级跳过（字段留空，写表自然落「未公布」），不让班次崩溃；字段禁编造。
 #
 # 用法：
@@ -41,6 +42,7 @@ from screen_rule_engine import LICENSE_SOFT_ALT  # noqa: E402  R3 或字选项�
 #   cdp_real    真实 Chrome + CDP 挂载（ccgp 的 PS-XNN 只放这条通道，与 fetch 同款档案）
 #   headless    公用无头浏览器（browser_env，失败自动回退移屏有头）
 #   record_text 列表行内嵌正文全文（list_excerpt），本地提取零浏览器零成本
+#   oss_doc     详情 URL 即附件直链（docx/pdf 匿名下载本地解析），零浏览器零成本
 DETAIL_SITES = {
     "中国政府采购网": "cdp_real",
     "全国公共资源交易平台": "headless",
@@ -59,6 +61,7 @@ DETAIL_SITES = {
     "国家管网集团数字供应链平台": "headless",     # SPA 详情无头可渲染，正文 2898 字含截止时间（12-21 实测）
     "人保e采": "record_text",                    # 列表接口 text 字段内嵌正文全文，与详情页同源
     "中信金控采购共享平台": "record_text",        # 同人保，text-part-text 容器同源
+    "中银三星人寿官网": "oss_doc",               # detail_url 即 OSS 附件直链（docx/pdf），匿名可下（12-24 实测）
 }
 
 INTERVAL = 3          # 同站两条详情间隔下限（通用站）
@@ -162,6 +165,48 @@ def fields_from_record_text(rec):
     if not text.strip():
         return {}, ""
     return extract_fields(text), text
+
+
+def _doc_text_from_bytes(raw: bytes, url: str) -> str:
+    """按内容指纹分流解析 docx / pdf，返回纯文本。PDF 有文字层才收，
+    扫描图片型返回空串（走降级「未公布」，不硬磕读图）。"""
+    if raw[:4] == b"PK\x03\x04":
+        from docx import Document
+        from io import BytesIO
+        doc = Document(BytesIO(raw))
+        parts = [p.text.strip() for p in doc.paragraphs if p.text.strip()]
+        for t in doc.tables:
+            for row in t.rows:
+                cells = [c.text.strip() for c in row.cells]
+                if any(cells):
+                    parts.append(" | ".join(cells))
+        return "\n".join(parts)
+    if raw[:5] == b"%PDF-":
+        import fitz
+        pdf = fitz.open(stream=raw, filetype="pdf")
+        pages = [pg.get_text().strip() for pg in pdf]
+        joined = "\n".join(x for x in pages if x)
+        if not joined:
+            # 逐页全空 = 扫描图片型无文字层（短公告单页几十字也算有文字层，不误杀）
+            return ""
+        return joined
+    raise RuntimeError(f"未知附件格式（头部 {raw[:8]!r}）：{url[:80]}")
+
+
+def fetch_texts_oss_doc(url_list, detail_timeout):
+    """oss_doc 通道：detail_url 即附件直链，匿名下载后本地解析，零浏览器。
+    单条失败降级空串（写表落「未公布」），不让班次崩溃。"""
+    results = {}
+    for u in url_list:
+        try:
+            req = urllib.request.Request(u, headers={"User-Agent": "Mozilla/5.0"})
+            raw = urllib.request.urlopen(req, timeout=detail_timeout).read()
+            results[u] = _doc_text_from_bytes(raw, u)
+        except Exception as e:
+            print(f"  附件解析失败降级：{u[:60]}…（{str(e)[:80]}）", flush=True)
+            results[u] = ""
+        time.sleep(INTERVAL)
+    return results
 
 
 def _dump_text(text_dir, rec, text, suffix=""):
@@ -414,6 +459,7 @@ def enrich(screened, site_name, text_dir, max_details, detail_timeout):
 
     url_list = [r["detail_url"] for r in todo]
     texts = (fetch_texts_cdp_real(url_list, detail_timeout) if channel == "cdp_real"
+             else fetch_texts_oss_doc(url_list, detail_timeout) if channel == "oss_doc"
              else fetch_texts_headless(url_list, detail_timeout))
 
     os.makedirs(text_dir, exist_ok=True)

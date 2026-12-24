@@ -1,0 +1,53 @@
+# 定时任务：中银三星人寿官网采购专栏 www.boc-samsunglife.cn（北京时间 19:40 = 当天 11:40 UTC）
+# 签名站 UI 翻页型：接口有国密签名网关（纯 HTTP 复刻 401、页内裸 fetch 也 401），
+# 唯一通路 = 普通 Chrome 打开页面自己发请求 + CDP Network 域截响应体（diag27 实证），
+# 云端用 xvfb-run 提供虚拟显示器，Chrome 用 runner 预装 google-chrome-stable，
+# 不用 Playwright 自带 Chromium（china-unicom 同构）。列表行不可点、正文全靠
+# OSS 附件直链（enrich 走 oss_doc 通道，零浏览器零成本）。
+name: samsunglife
+
+on:
+  schedule:
+    - cron: "40 11 * * *"
+  workflow_dispatch:         # 支持在网页上手动点一次跑
+
+jobs:
+  scrape:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: adapters/samsunglife
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: 安装依赖与 xvfb 虚拟显示器
+        run: |
+          pip install -r ../../requirements.txt
+          google-chrome --version
+          sudo apt-get update && sudo apt-get install -y xvfb
+
+      - name: 安装企微写表工具并恢复授权
+        env:
+          WECOM_CREDENTIALS_B64: ${{ secrets.WECOM_CREDENTIALS_B64 }}
+        run: |
+          if [ -z "$WECOM_CREDENTIALS_B64" ]; then
+            echo "缺少 Secret WECOM_CREDENTIALS_B64，写表步会失败（抓取/命中/初审不受影响）"
+          else
+            npm install -g @wecom/cli@1.2.1
+            mkdir -p ~/.config
+            echo "$WECOM_CREDENTIALS_B64" | base64 -d | tar xzf - -C ~/
+            wecom-cli auth show --status
+          fi
+
+      - name: 跑全链路（抓取 → 命中 → 初审 → 写表）
+        env:
+          WECOM_MAIN_DOCID: ${{ secrets.WECOM_MAIN_DOCID }}
+          WECOM_CULL_DOCID: ${{ secrets.WECOM_CULL_DOCID }}
+          WECOM_NOTIFY_DOCID: ${{ secrets.WECOM_NOTIFY_DOCID }}
+          WECOM_RESULT_DOCID: ${{ secrets.WECOM_RESULT_DOCID }}
+        run: xvfb-run -a --server-args="-screen 0 1440x900x24" python run_pipeline.py --date-from $(date +%F) --date-to $(date +%F)

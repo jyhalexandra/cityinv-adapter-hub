@@ -1,0 +1,48 @@
+# 定时任务：中国财经报政采公告 www.cfen.com.cn（北京时间 22:00 = 当天 14:00 UTC）
+# A 列表抓取型：TRS 静态站，列表 /zcgg/index_N.html 翻页 + 详情 trs_editor_view 直出，
+# 纯 HTTP 零浏览器依赖，15 页上限余量充足（近几天窗口远用不满），全链路约 1 分钟。
+# （初排 15:20 UTC 与 cfhc 撞车，2026-12-24 改签 14:00 UTC 空档。）
+name: cfen
+
+on:
+  schedule:
+    - cron: "0 14 * * *"
+  workflow_dispatch:         # 支持在网页上手动点一次跑
+
+jobs:
+  scrape:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: adapters/cfen
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: 安装 Python 依赖
+        run: pip install -r ../../requirements.txt
+
+      - name: 安装企微写表工具并恢复授权
+        env:
+          WECOM_CREDENTIALS_B64: ${{ secrets.WECOM_CREDENTIALS_B64 }}
+        run: |
+          if [ -z "$WECOM_CREDENTIALS_B64" ]; then
+            echo "缺少 Secret WECOM_CREDENTIALS_B64，写表步会失败（抓取/命中/初审不受影响）"
+          else
+            npm install -g @wecom/cli@1.2.1
+            mkdir -p ~/.config
+            echo "$WECOM_CREDENTIALS_B64" | base64 -d | tar xzf - -C ~/
+            wecom-cli auth show --status
+          fi
+
+      - name: 跑全链路（抓取 → 命中 → 初审 → 写表）
+        env:
+          WECOM_MAIN_DOCID: ${{ secrets.WECOM_MAIN_DOCID }}
+          WECOM_CULL_DOCID: ${{ secrets.WECOM_CULL_DOCID }}
+          WECOM_NOTIFY_DOCID: ${{ secrets.WECOM_NOTIFY_DOCID }}
+          WECOM_RESULT_DOCID: ${{ secrets.WECOM_RESULT_DOCID }}
+        run: python run_pipeline.py --date-from $(date +%F) --date-to $(date +%F)
