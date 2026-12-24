@@ -10,6 +10,9 @@ on:
   schedule:
     - cron: "40 11 * * *"
   workflow_dispatch:         # 支持在网页上手动点一次跑
+  push:                      # 临时触发器：云端首跑验证用，验证通过后删除本三行
+    branches: [main]
+    paths: [.github/workflows/samsunglife.yml]
 
 jobs:
   scrape:
