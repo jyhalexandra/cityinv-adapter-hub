@@ -22,17 +22,30 @@ import tempfile
 import time
 
 COMMON = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, COMMON)
+
+from screen_rule_engine import RESULT_ANNOUNCE_WORDS  # noqa: E402  R1 结果公示词表单一出处
 
 STATUS_WORDS = ("变更", "澄清", "更正", "延期", "补遗", "补充",
                 "终止", "取消", "暂停", "流标", "废标", "失败")
 
 
+def match_words(text, words):
+    """与 screen_rule_engine 同口径的词匹配（token 等英文词不区分大小写）。"""
+    low = text.lower()
+    return [w for w in words if (w.lower() in low if w.isascii() else w in text)]
+
+
 def result_hit(rec):
-    """结果公告类判定：doc_type 结构化优先，标题「候选人/中标结果」兜底。"""
+    """结果公告类判定：doc_type 结构化优先，标题结果词兜底。
+    词表与规则引擎 R1 同源（成交/候选人/结果公示/中标公告等变体全收），
+    覆盖「询比结果公示」「中标结果公示」这类电信站惯用标题。"""
     doc_type = str(rec.get("doc_type") or "")
     title = str(rec.get("title") or "")
-    return ("候选人" in doc_type or "中标结果" in doc_type
-            or "候选人" in title or "中标结果" in title)
+    if "候选人" in doc_type or "候选人" in title:
+        return True
+    return bool(match_words(title, RESULT_ANNOUNCE_WORDS)
+                or match_words(doc_type, RESULT_ANNOUNCE_WORDS))
 
 
 def notify_type_of(rec):
@@ -93,8 +106,10 @@ def main():
         item["_notify_word"] = str(r.get("doc_type") or "") or hit
         notify_direct.append(item)
 
-    notify_docid = os.environ.get("WECOM_NOTIFY_DOCID", "")
-    result_docid = os.environ.get("WECOM_RESULT_DOCID", notify_docid)
+    # 空串归一：Secret 存在但值为空时 getenv 返回 ""，等价未配置，
+    # RESULT 缺省回退 NOTIFY（两子表同文档时只需配一个）
+    notify_docid = (os.environ.get("WECOM_NOTIFY_DOCID") or "").strip()
+    result_docid = (os.environ.get("WECOM_RESULT_DOCID") or "").strip() or notify_docid
     fetch_time = time.strftime("%Y-%m-%d %H:%M:%S")
 
     if not result_records and not notify_direct:
