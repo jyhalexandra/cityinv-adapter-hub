@@ -7,6 +7,9 @@ on:
   schedule:
     - cron: "10 12 * * *"
   workflow_dispatch:         # 支持在网页上手动点一次跑
+  push:                      # 临时触发器：结果表 Secret 配置闭环验证用，验证后删除本三行
+    branches: [main]
+    paths: [.github/workflows/china-telecom.yml]
 
 jobs:
   scrape:
