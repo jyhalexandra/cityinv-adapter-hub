@@ -24,7 +24,7 @@ import time
 COMMON = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, COMMON)
 
-from screen_rule_engine import RESULT_ANNOUNCE_WORDS  # noqa: E402  R1 结果公示词表单一出处
+from screen_rule_engine import RESULT_WORDS  # noqa: E402  R1 定标结果类词表单一出处
 
 STATUS_WORDS = ("变更", "澄清", "更正", "延期", "补遗", "补充",
                 "终止", "取消", "暂停", "流标", "废标", "失败")
@@ -38,14 +38,15 @@ def match_words(text, words):
 
 def result_hit(rec):
     """结果公告类判定：doc_type 结构化优先，标题结果词兜底。
-    词表与规则引擎 R1 同源（成交/候选人/结果公示/中标公告等变体全收），
-    覆盖「询比结果公示」「中标结果公示」这类电信站惯用标题。"""
+    词表与规则引擎定标结果类（RESULT_WORDS）同源——终止/流标类归通知表，
+    结果公告表只收已定标的结果公告（2026-12-25 用户拍板口径）。"""
     doc_type = str(rec.get("doc_type") or "")
     title = str(rec.get("title") or "")
     if "候选人" in doc_type or "候选人" in title:
         return True
-    return bool(match_words(title, RESULT_ANNOUNCE_WORDS)
-                or match_words(doc_type, RESULT_ANNOUNCE_WORDS))
+    return bool(match_words(title, RESULT_WORDS)
+                or match_words(doc_type, RESULT_WORDS)
+                or "采购结果" in doc_type)
 
 
 def notify_type_of(rec):
