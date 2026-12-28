@@ -1,0 +1,47 @@
+# 定时任务：天津阳光采购服务平台 cgo.tpre.cn（北京时间 19:10 = 当天 11:10 UTC）
+# A 列表抓取型：纯 HTTP GET 公开接口按日期真过滤，urllib 直连，零浏览器依赖，
+# 每页 200 条，近几天窗口一两页抓完，全链路约 1 分钟。
+name: tjygcg
+
+on:
+  schedule:
+    - cron: "10 11 * * *"
+  workflow_dispatch:         # 支持在网页上手动点一次跑
+
+jobs:
+  scrape:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: adapters/tjygcg
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: 安装 Python 依赖
+        run: pip install -r ../../requirements.txt
+
+      - name: 安装企微写表工具并恢复授权
+        env:
+          WECOM_CREDENTIALS_B64: ${{ secrets.WECOM_CREDENTIALS_B64 }}
+        run: |
+          if [ -z "$WECOM_CREDENTIALS_B64" ]; then
+            echo "缺少 Secret WECOM_CREDENTIALS_B64，写表步会失败（抓取/命中/初审不受影响）"
+          else
+            npm install -g @wecom/cli@1.2.1
+            mkdir -p ~/.config
+            echo "$WECOM_CREDENTIALS_B64" | base64 -d | tar xzf - -C ~/
+            wecom-cli auth show --status
+          fi
+
+      - name: 跑全链路（抓取 → 命中 → 初审 → 写表）
+        env:
+          WECOM_MAIN_DOCID: ${{ secrets.WECOM_MAIN_DOCID }}
+          WECOM_CULL_DOCID: ${{ secrets.WECOM_CULL_DOCID }}
+          WECOM_NOTIFY_DOCID: ${{ secrets.WECOM_NOTIFY_DOCID }}
+          WECOM_RESULT_DOCID: ${{ secrets.WECOM_RESULT_DOCID }}
+        run: python run_pipeline.py --date-from $(date +%F) --date-to $(date +%F)
