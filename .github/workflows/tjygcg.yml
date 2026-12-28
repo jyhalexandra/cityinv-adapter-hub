@@ -1,16 +1,12 @@
 # 定时任务：天津阳光采购服务平台 cgo.tpre.cn（北京时间 19:10 = 当天 11:10 UTC）
 # A 列表抓取型：纯 HTTP GET 公开接口按日期真过滤，urllib 直连，零浏览器依赖，
 # 每页 200 条，近几天窗口一两页抓完，全链路约 1 分钟。
-# 云端首跑复测：确认 30 秒读超时是否稳定复现。
 name: tjygcg
 
 on:
   schedule:
     - cron: "10 11 * * *"
   workflow_dispatch:         # 支持在网页上手动点一次跑
-  push:                      # 临时触发器：云端首跑验证用，验证通过后删除本三行
-    branches: [main]
-    paths: [.github/workflows/tjygcg.yml]
 
 jobs:
   scrape:
